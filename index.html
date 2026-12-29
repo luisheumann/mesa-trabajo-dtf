@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Mesa de trabajo DTF</title>
+<meta name="claude:search" content="Programa para armar mesas de impresión DTF de 58 por 100 cm. Se agregan imágenes PNG, se indica el ancho o el alto en centímetros y las piezas se acomodan solas para aprovechar el material. Exporta PNG, PDF o TIFF a tamaño real y guarda un historial de mesas anteriores. También conocido como gang sheet builder o nesting de diseños; se ve como una base de corte verde con la lámina encima.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0e5a50"><meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151a19);--ink:light-dark(#14201e,#edf3f1);--soft:light-dark(#53625f,#a3b3af);--line:light-dark(#d5dcda,#36423f);--field:light-dark(#f1f4f3,#212927);--mat:light-dark(#0e5a50,#0a3d37);--hot:#d90f73;--bad:light-dark(#b3201a,#ff8a80);--ok:light-dark(#0b6b4f,#6fd6b0);--warn:light-dark(#8a5200,#ffc266)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,"Segoe UI",system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr)/360px minmax(0,1fr);grid-template-areas:"h h" "p m";overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button,.btn{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:600;cursor:pointer}
+button:hover{background:var(--field)}button:disabled{opacity:.4;cursor:default}
+button.hot{background:var(--hot);border-color:var(--hot);color:#fff}button.hot:hover{background:#b90b61}
+button.ic{width:44px;padding:0;font-size:19px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input[type=text],input[type=number],select{min-height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--hot);flex:none;margin:0}
+small{font-size:14px;color:var(--soft)}[hidden]{display:none!important}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{grid-area:h;display:flex;gap:8px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:20px;line-height:1.1;margin:0 auto 0 0}
+</style>
+<header><h1>Mesa de trabajo DTF</h1>
+<button class="ic" id="undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)">↶</button>
+<button class="ic" id="redo" aria-label="Rehacer" title="Rehacer (Ctrl+Y)">↷</button>
+<button id="bHist">Historial</button><button class="hot" id="bExport">Exportar</button><claude-share></claude-share></header>
+
+<style>
+aside{grid-area:p;overflow-y:auto;padding:16px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+#add{min-height:52px;width:100%;font-size:17px}
+.d{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.th{width:64px;height:64px;padding:0;border-radius:8px;grid-row:span 2;overflow:hidden}.th img{width:100%;height:100%;object-fit:contain;display:block}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.q{display:flex;align-items:center}.q button{width:40px;min-height:40px;padding:0}.q input{width:48px;min-height:40px;text-align:center;border:0;background:none;padding:0}
+.chkbg{background:repeating-conic-gradient(#d9dddc 0 25%,#fff 0 50%) 0/16px 16px}
+.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-bad{color:var(--bad)}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}summary::before{content:"▸";margin-right:8px}[open]>summary::before{content:"▾"}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}label>span{display:block;font-size:14px;color:var(--soft);margin-bottom:3px}
+</style>
+<aside>
+<input type="file" id="file" accept="image/png,image/webp,image/jpeg" multiple hidden>
+<button class="hot" id="add">Agregar imágenes</button>
+<div id="empty"><p style="margin:0 0 10px">Arrastra tus PNG aquí o toca el botón. Te pregunto el ancho o el alto en cm y los acomodo en la mesa.</p><button id="demo">Probar con diseños de ejemplo</button></div>
+<div id="list"></div>
+<details id="cfg"><summary>Medidas de la mesa y acomodo</summary>
+<div class="g2">
+<label><span>Ancho (cm)</span><input type="text" inputmode="decimal" id="cW"></label>
+<label><span>Largo (cm)</span><input type="text" inputmode="decimal" id="cH"></label>
+<label><span>Separación (cm)</span><input type="text" inputmode="decimal" id="cG"></label>
+<label><span>Margen al borde (cm)</span><input type="text" inputmode="decimal" id="cM"></label></div>
+<label style="display:block;margin-top:10px"><span>Cómo encajar</span><select id="cMode"><option value="forma">Por la forma del diseño (ahorra más)</option><option value="rect">Por rectángulos (más fácil de cortar)</option></select></label>
+</details>
+<details><summary>Guardar o abrir un trabajo</summary>
+<div class="row"><button id="pSave">Guardar trabajo</button><button id="pOpen">Abrir trabajo</button><button id="pNew">Empezar de cero</button></div>
+<input type="file" id="pFile" accept=".zip" hidden><small style="display:block;margin-top:8px">El trabajo se guarda solo en este navegador. Usa «Guardar trabajo» para pasarlo del PC al teléfono o conservar una copia.</small></details>
+</aside>
+
+<style>
+main{grid-area:m;background:var(--mat);color:#fff;display:grid;grid-template-rows:auto minmax(0,1fr) auto;position:relative}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 16px;overflow-x:auto}.bar>*{flex:none}
+main button,main select{background:#ffffff1c;border-color:#ffffff3d;color:#fff}main button:hover{background:#ffffff33}
+main select{width:auto}main option{color:#14201e;background:#fff}
+main button[aria-pressed=true]{background:#fff;color:#0e4a42}
+#view{overflow:auto;padding:26px 16px 20px 34px;background-image:linear-gradient(#ffffff14 1px,transparent 1px),linear-gradient(90deg,#ffffff14 1px,transparent 1px);background-size:24px 24px}
+#board{position:relative;margin:0 auto;box-shadow:0 6px 24px #0006}
+#board.bg-c{background:repeating-conic-gradient(#dfe3e2 0 25%,#fff 0 50%) 0/20px 20px}#board.bg-w{background:#fff}#board.bg-k{background:#111}#board.bg-g{background:#8b9391}#board.bg-r{background:#c0272d}
+.tk{position:absolute;font-size:13px;color:#fff;opacity:.85;pointer-events:none}
+.it{position:absolute;cursor:grab;outline:1px dashed transparent;touch-action:manipulation}
+.it:hover{outline-color:#0009}.it.sel{outline:2px solid var(--hot);touch-action:none;z-index:2}.it.bad{outline:3px solid #ff2d20;background:#ff2d2033}
+.it img{position:absolute;left:50%;top:50%;pointer-events:none;user-select:none;max-width:none}
+.it.pin::after{content:"";position:absolute;left:3px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--hot);border:2px solid #fff}
+#stat{padding:8px 16px;display:flex;gap:4px 18px;flex-wrap:wrap;background:#0003}
+#selbar{position:absolute;left:8px;right:8px;bottom:52px;background:var(--bg);color:var(--ink);border-radius:12px;box-shadow:0 6px 24px #0007;padding:8px;z-index:5;display:flex;gap:6px;overflow-x:auto;align-items:center;width:fit-content;max-width:calc(100% - 16px);margin:auto}
+#selbar>*{flex:none}#selbar button{background:var(--field);border-color:var(--line);color:var(--ink)}
+#drop{position:absolute;inset:0;background:#d90f73d9;display:grid;place-content:center;font-size:26px;font-weight:700;z-index:9}
+</style>
+<main>
+<div class="bar"><span id="tabs" class="row" style="flex-wrap:nowrap"></span>
+<button id="tidy" title="Suelta las piezas fijadas y vuelve a acomodar todo">Ordenar todo</button>
+<button class="ic" id="zo" aria-label="Alejar">−</button><button id="zf">Ajustar</button><button class="ic" id="zi" aria-label="Acercar">+</button>
+<select id="bgSel" aria-label="Fondo de la vista"><option value="c">Fondo: transparente</option><option value="w">Fondo: blanco</option><option value="k">Fondo: negro</option><option value="g">Fondo: gris</option><option value="r">Fondo: rojo</option></select></div>
+<div id="view"><div id="board"></div></div>
+<div id="stat" aria-live="polite"></div>
+<div id="selbar" hidden></div><div id="drop" hidden>Suelta tus imágenes aquí</div>
+</main>
+
+<style>
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--ink);overflow:auto}
+dialog::backdrop{background:#0009}.dl{padding:18px;display:grid;gap:12px}h2{font-size:22px;line-height:1.15;margin:0;overflow-wrap:anywhere}
+#eImg{height:min(230px,30dvh);border-radius:10px;display:grid;place-items:center;overflow:hidden}#eImg img{max-width:100%;max-height:100%;object-fit:contain}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg label{display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;cursor:pointer}.seg label:has(:checked){background:var(--field);font-weight:600}
+#cut{position:relative;touch-action:none;user-select:none;line-height:0}#cut img{max-height:min(330px,42dvh)!important}
+#cbox{position:absolute;outline:2px solid var(--hot);box-shadow:0 0 0 9999px #000a;cursor:move}#cutw{overflow:hidden;border-radius:10px;padding:16px;display:grid;place-items:center}
+#cbox button{position:absolute;width:32px;height:32px;min-height:0;padding:0;border:0;background:none;transform:translate(-50%,-50%);touch-action:none}#cbox button::after{content:"";position:absolute;inset:8px;background:var(--hot);border:2px solid #fff;border-radius:50%}
+#eRes{font-size:18px;font-weight:600}.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+progress{width:100%;height:14px;accent-color:var(--hot)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14201e;color:#fff;padding:12px 16px;border-radius:10px;max-width:calc(100vw - 32px);z-index:50;box-shadow:0 4px 20px #0007}
+@media(max-width:760px){body{grid-template:auto minmax(0,52fr) minmax(0,48fr)/minmax(0,1fr);grid-template-areas:"h" "m" "p"}aside{border:0;padding:12px 16px}header{padding:6px 12px}h1{font-size:0;line-height:0}#view{padding:24px 10px 16px 32px}.bar{padding:6px 12px}#stat{font-size:14px;padding:6px 12px}}
+</style>
+<dialog id="dE"><div class="dl">
+<h2 id="eT"></h2><div id="eImg" class="chkbg"></div><div id="cutw" class="chkbg" hidden><div id="cut"></div></div>
+<div class="row" id="cutOff"><button id="kOpen">Recortar a mano</button><button id="kAuto">Recorte automático</button></div>
+<div class="row" id="cutOn" hidden><button class="hot" id="kOk">Aplicar recorte</button><button id="kAll">Imagen completa</button><button id="kNo">Cancelar recorte</button></div><small id="eInfo"></small>
+<div class="g2"><div class="seg" role="radiogroup" aria-label="Medida que vas a dar"><label><input type="radio" name="ax" id="axW" value="w" checked>Ancho</label><label><input type="radio" name="ax" id="axH" value="h">Alto</label></div>
+<input type="text" inputmode="decimal" id="eV" aria-label="Medida en centímetros" placeholder="cm"></div>
+<div><div id="eRes"></div><div id="eQ"></div></div>
+<div class="g2"><label><span>Cantidad</span><input type="number" id="eN" min="1" max="500" value="1"></label>
+<div><label class="chk"><input type="checkbox" id="eR" checked>Se puede girar</label></div></div>
+<details><summary>Corregir la imagen</summary><div class="row"><button id="fBg">Quitar fondo liso</button><button id="fAll">Quitar ese color en todo</button><button id="fHard">Eliminar semitransparencias</button><button id="fUndo">Volver al original</button></div>
+<label class="chk"><input type="checkbox" id="eF">Modo espejo</label>
+<small>En DTF las zonas semitransparentes suelen salir con un velo blanco. El espejo normalmente lo aplica quien imprime: confírmalo antes de activarlo.</small></details>
+<label class="chk" id="eAllL"><input type="checkbox" id="eAll"><span id="eAllT" style="margin:0;font-size:16px;color:inherit"></span></label>
+<div class="end"><button id="eNo">Cancelar</button><button class="hot" id="eOk">Agregar</button></div></div></dialog>
+
+<dialog id="dX"><div class="dl"><h2>Exportar para imprimir</h2>
+<label><span>Nombre del archivo</span><input type="text" id="xName" value="mesa-dtf"></label>
+<label><span>Formato</span><select id="xF"><option value="png">PNG transparente, 300 DPI</option><option value="pdf">PDF a tamaño real, con los píxeles originales</option><option value="tif">TIFF transparente, 300 DPI</option></select></label>
+<label id="xSL"><span>Qué mesas</span><select id="xS"><option value="cur">Solo la que estoy viendo</option><option value="all">Todas</option></select></label>
+<label class="chk"><input type="checkbox" id="xT">Recortar el largo que sobra abajo</label>
+<div id="xWarn" class="t-bad"></div><div id="xP" hidden><progress id="xB" max="1" value="0"></progress><small id="xM"></small></div><div id="xOut" class="dl" style="padding:0"></div>
+<div class="end"><button id="xNo">Cerrar</button><button class="hot" id="xGo">Preparar archivo</button></div></div></dialog>
+<style>
+.h{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.h>img{width:84px;border-radius:4px;border:1px solid var(--line);background:#fff}.h p{margin:4px 0;font-size:15px;overflow-wrap:anywhere}.h input{font-weight:600}
+</style>
+<dialog id="dH"><div class="dl"><h2>Mesas anteriores</h2>
+<div class="row"><button class="hot" id="hKeep">Guardar la mesa actual</button><button id="hNo">Cerrar</button></div>
+<input type="text" id="hQ" placeholder="Buscar por nombre o diseño" aria-label="Buscar en el historial"><div id="hL"></div>
+<small id="hI"></small></div></dialog>
+<dialog id="dC"><div class="dl"><h2 id="cT"></h2><div class="end"><button id="cNo">Cancelar</button><button class="hot" id="cYes"></button></div></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $=i=>document.getElementById(i),C=.2,IN=2.54;           // C: cuadrícula de acomodo en cm
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const f1=n=>n.toLocaleString('es',{maximumFractionDigits:1});
+const num=s=>{const n=parseFloat(String(s).replace(',','.'));return isFinite(n)?n:NaN};
+const tick=()=>new Promise(r=>setTimeout(r));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const fresh=()=>({sheet:{w:58,h:100,gap:1,margin:0,mode:'forma'},designs:[],items:[]});
+let S=fresh(),cur=0,sel=null,zoom=1,bg='c',nofit=[],packing=false;
+const srcs=new Map(),D=id=>S.designs.find(d=>d.id===id);
+let toastT;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4500)};
+const canvas=(w,h,r)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:!!r});x.imageSmoothingQuality='high';return[c,x]};
+
+/* ---------- análisis de imagen ---------- */
+// op.crop: recorte exacto · op.lim: buscar el dibujo solo dentro de esa zona · op.old: trabajos guardados antes de existir el recorte
+async function analyze(blob,name,orig,op={}){const AL=op.old?8:20,lim=op.lim||{x:0,y:0,w:1e9,h:1e9};
+  const b=await createImageBitmap(blob),W=b.width,H=b.height,g=Math.max(1,Math.ceil(Math.max(W,H)/600)),gw=Math.ceil(W/g),gh=Math.ceil(H/g);
+  const map=new Uint8Array(gw*gh),R=256,[,x]=canvas(W,Math.min(R,H),1);
+  let x0=W,x1=-1,y0=H,y1=-1,ink=0,semi=0;
+  for(let y=0;y<H;y+=R){const h=Math.min(R,H-y);x.clearRect(0,0,W,R);x.drawImage(b,0,y,W,h,0,0,W,h);const p=x.getImageData(0,0,W,h).data;
+    for(let j=0,i=3;j<h;j++){const row=((y+j)/g|0)*gw;for(let k=0;k<W;k++,i+=4){const a=p[i];if(a>8){ink++;if(a<235)semi++;map[row+(k/g|0)]=1;const Y=y+j;if(a>AL&&k>=lim.x&&k<lim.x+lim.w&&Y>=lim.y&&Y<lim.y+lim.h){if(k<x0)x0=k;if(k>x1)x1=k;if(Y<y0)y0=Y;if(Y>y1)y1=Y}}}}
+    if(y%2048===0)await tick()}
+  if(x1<0&&!op.crop){b.close();throw Error('La imagen está vacía')}
+  let crop=op.crop||{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1};
+  if(!op.crop&&!op.old)crop=await solid(b,crop);
+  const s=Math.min(1,900/Math.max(crop.w,crop.h)),[c,t]=canvas(Math.max(1,Math.round(crop.w*s)),Math.max(1,Math.round(crop.h*s)));
+  t.drawImage(b,crop.x,crop.y,crop.w,crop.h,0,0,c.width,c.height);b.close();
+  const sat=new Int32Array((gw+1)*(gh+1));for(let j=0;j<gh;j++){let r=0;for(let i=0;i<gw;i++){r+=map[j*gw+i];sat[(j+1)*(gw+1)+i+1]=sat[j*(gw+1)+i+1]+r}}
+  const id=op.id||uid();srcs.set(id,{id,blob,name,W,H,crop,g,gw,gh,sat,opaque:ink===W*H,semi:semi/ink,trim:crop.w<W||crop.h<H,man:!!op.man,old:!!op.old,thumb:c.toDataURL(),orig:orig||null});return id}
+
+/* márgenes de un solo color: si las cuatro esquinas coinciden, busca dónde empieza el dibujo */
+async function solid(b,c){const R=256,[,x]=canvas(c.w,R,1),px=(X,Y)=>{x.clearRect(0,0,1,1);x.drawImage(b,X,Y,1,1,0,0,1,1);return[...x.getImageData(0,0,1,1).data]};
+  const q=[px(c.x,c.y),px(c.x+c.w-1,c.y),px(c.x,c.y+c.h-1),px(c.x+c.w-1,c.y+c.h-1)],B=q[0];if(q.some(v=>v[3]<250||[0,1,2].some(i=>Math.abs(v[i]-B[i])>14)))return c;
+  let x0=c.w,x1=-1,y0=c.h,y1=-1;for(let y=0;y<c.h;y+=R){const h=Math.min(R,c.h-y);x.clearRect(0,0,c.w,R);x.drawImage(b,c.x,c.y+y,c.w,h,0,0,c.w,h);const p=x.getImageData(0,0,c.w,h).data;
+    for(let j=0,i=0;j<h;j++)for(let k=0;k<c.w;k++,i+=4)if(p[i+3]<235||Math.abs(p[i]-B[0])>28||Math.abs(p[i+1]-B[1])>28||Math.abs(p[i+2]-B[2])>28){if(k<x0)x0=k;if(k>x1)x1=k;if(y+j<y0)y0=y+j;if(y+j>y1)y1=y+j}
+    if(y%2048===0)await tick()}
+  return x1<0?c:{x:c.x+x0,y:c.y+y0,w:x1-x0+1,h:y1-y0+1}}
+
+async function fix(id,kind){const s=srcs.get(id),b=await createImageBitmap(s.blob),W=b.width,H=b.height;
+  if(W*H>9e7)throw Error('La imagen es demasiado grande para corregirla aquí');
+  const [c,x]=canvas(W,H,1);x.drawImage(b,0,0);b.close();const im=x.getImageData(0,0,W,H),p=im.data;
+  if(kind==='hard'){for(let i=3;i<p.length;i+=4)p[i]=p[i]<128?0:255}
+  else{const cs=[0,W-1,(H-1)*W,H*W-1].map(i=>[p[i*4],p[i*4+1],p[i*4+2],p[i*4+3]]),op=cs.filter(q=>q[3]>200);
+    if(!op.length)throw Error('Las esquinas ya son transparentes: no hay fondo liso que quitar');
+    const dist=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]));
+    const B=op.map(q=>[op.filter(r=>dist(q,r)<16).length,q]).sort((a,b)=>b[0]-a[0])[0][1];
+    // devuelve true si el píxel es fondo puro; suaviza los del borde
+    const eat=i=>{const k=i*4,d=Math.max(Math.abs(p[k]-B[0]),Math.abs(p[k+1]-B[1]),Math.abs(p[k+2]-B[2]));if(d<=14){p[k+3]=0;return true}
+      if(d<60){const a=d/60;for(let q=0;q<3;q++)p[k+q]=B[q]+(p[k+q]-B[q])/a;p[k+3]*=a}return false};
+    if(kind==='all'){for(let i=0;i<W*H;i++)if(p[i*4+3])eat(i)}
+    else{const seen=new Uint8Array(W*H),st=[];const push=i=>{if(!seen[i]){seen[i]=1;st.push(i)}};
+      for(let i=0;i<W;i++){push(i);push((H-1)*W+i)}for(let j=0;j<H;j++){push(j*W);push(j*W+W-1)}
+      while(st.length){const i=st.pop();if(p[i*4+3]&&!eat(i))continue;const a=i%W;if(a)push(i-1);if(a<W-1)push(i+1);if(i>=W)push(i-W);if(i<W*(H-1))push(i+W)}}}
+  x.putImageData(im,0,0);const nb=await new Promise(r=>c.toBlob(r,'image/png'));if(!nb)throw Error('No alcanzó la memoria');return analyze(nb,s.name,s.orig||id,s.man?{lim:s.crop,man:true}:{})}
+
+/* ---------- medidas ---------- */
+const ratio=d=>{const c=srcs.get(d.src).crop;return c.h/c.w},hOf=d=>d.w*ratio(d),box=(d,r)=>r%2?[hOf(d),d.w]:[d.w,hOf(d)];
+const dpiOf=(src,w)=>src.crop.w/(w/IN);
+const qual=dpi=>dpi>=250?['t-ok','Calidad excelente']:dpi>=150?['t-ok','Buena calidad']:dpi>=100?['t-warn','Calidad justa']:['t-bad','Se verá pixelada'];
+
+/* ---------- acomodo: máscaras de bits sobre cuadrícula de 2 mm ---------- */
+let mc=new Map();
+function mask(d,r){const {gap,mode}=S.sheet,key=[d.src,d.w,r,gap,mode,d.flip].join();if(mc.has(key))return mc.get(key);
+  const s=srcs.get(d.src),[bw,bh]=box(d,r),w=Math.max(1,Math.ceil(bw/C-1e-6)),h=Math.max(1,Math.ceil(bh/C-1e-6)),W=d.w,H=hOf(d),px=s.crop.w/W,m=new Uint8Array(w*h);let n=0;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){let v=1;
+    if(mode==='forma'){const X=[i*C,Math.min(bw,(i+1)*C)],Y=[j*C,Math.min(bh,(j+1)*C)];
+      let U=r===0?X:r===1?Y:r===2?[W-X[1],W-X[0]]:[W-Y[1],W-Y[0]],V=r===0?Y:r===1?[H-X[1],H-X[0]]:r===2?[H-Y[1],H-Y[0]]:X;if(d.flip)U=[W-U[1],W-U[0]];
+      const q=(z,o,M)=>Math.max(0,Math.min(M,Math.floor((z*px+o)/s.g+1e-6))),e=(z,o,M)=>Math.max(1,Math.min(M,Math.ceil((z*px+o)/s.g-1e-6)));
+      const a=q(U[0],s.crop.x,s.gw-1),b=Math.max(a+1,e(U[1],s.crop.x,s.gw)),c=q(V[0],s.crop.y,s.gh-1),f=Math.max(c+1,e(V[1],s.crop.y,s.gh)),L=s.gw+1;
+      v=s.sat[f*L+b]-s.sat[c*L+b]-s.sat[f*L+a]+s.sat[c*L+a]>0?1:0}
+    if(v){m[j*w+i]=1;n++}}
+  const pack=(m,w,h)=>{const k=(w+31)>>5,o=new Uint32Array(k*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(m[j*w+i])o[j*k+(i>>5)]|=1<<(i&31);return{w,h,k,b:o}};
+  // versión engordada con la separación
+  const ker=[];let R=0;if(gap>0){for(let dy=0;;dy++){let dx=-1;while(Math.hypot(Math.max(0,dx),Math.max(0,dy-1))*C<gap-1e-6)dx++;if(dx<0||Math.hypot(0,Math.max(0,dy-1))*C>=gap-1e-6)break;ker[dy]=dx;R=dy}}else ker[0]=0;
+  const RX=ker[0],dw=w+2*RX,dh=h+2*R,dm=new Uint8Array(dw*dh),hz={};
+  for(const k of new Set(ker)){const o=hz[k]=new Uint8Array(dw*h);for(let j=0;j<h;j++){let last=-1e9;for(let i=0;i<dw;i++){const q=i-RX+k;if(q>=0&&q<w&&m[j*w+q])last=q;if(last>=i-RX-k)o[j*dw+i]=1}
+      }}
+  for(let dy=-R;dy<=R;dy++){const o=hz[ker[Math.abs(dy)]];for(let j=0;j<h;j++){const t=(j+dy+R)*dw;for(let i=0;i<dw;i++)if(o[j*dw+i])dm[t+i]=1}}
+  const M=pack(m,w,h);M.bw=bw;M.bh=bh;M.n=n;M.d=pack(dm,dw,dh);M.rx=RX;M.ry=R;if(mc.size>600)mc.clear();mc.set(key,M);return M}
+function grid(){const W=Math.ceil(S.sheet.w/C-1e-6),H=Math.ceil(S.sheet.h/C-1e-6),k=(W>>5)+3;return{W,H,k,b:new Uint32Array(k*(H+2)),hint:{}}}
+function hit(o,m,x,y){const s=x&31,q=x>>5;for(let j=0;j<m.h;j++){const t=(y+j)*o.k+q,u=j*m.k;for(let i=0;i<m.k;i++){const v=m.b[u+i];if(v&&((o.b[t+i]&(v<<s))||(s&&(o.b[t+i+1]&(v>>>(32-s))))))return true}}return false}
+function put(o,M,x,y){const d=M.d;x-=M.rx;y-=M.ry;for(let j=0;j<d.h;j++){const Y=y+j;if(Y<0||Y>=o.H)continue;for(let i=0;i<d.w;i++){const X=x+i;if(X>=0&&X<o.W&&d.b[j*d.k+(i>>5)]>>>(i&31)&1)o.b[Y*o.k+(X>>5)]|=1<<(X&31)}}}
+function find(o,M,key){const mg=S.sheet.margin,a=Math.ceil(mg/C-1e-6),xm=Math.floor((S.sheet.w-mg-M.bw)/C+1e-6),ym=Math.floor((S.sheet.h-mg-M.bh)/C+1e-6);if(xm<a||ym<a)return null;
+  let[y,x]=o.hint[key]||[a,a];for(;y<=ym;y++,x=a)for(;x<=xm;x++)if(!hit(o,M,x,y)){o.hint[key]=[y,x];return[x,y]}o.hint[key]=[ym+1,a];return null}
+const rots=(d,pol)=>!d.rot?[d.r0||0]:pol==='h'?[0]:pol==='v'?[1]:S.sheet.mode==='forma'?[0,1,2,3]:[0,1];
+const cell=v=>Math.round(v/C);
+function best(o,d,pol){let b=null;for(const r of rots(d,pol)){const M=mask(d,r),p=find(o,M,d.id+r);if(p){const sc=(p[1]+M.h)*1e4+p[1]*2+p[0]/1e3+r/1e6;if(!b||sc<b.sc)b={sc,r,M,x:p[0],y:p[1]}}}return b}
+let tok=0;
+async function repack(){const my=++tok;packing=true;stat();await tick();if(my!==tok)return;
+  for(const i of S.items)if(i.pin){const d=D(i.d),[w,h]=box(d,i.r);if(i.x+w>S.sheet.w+1e-6||i.y+h>S.sheet.h+1e-6)i.pin=false}
+  const pins=S.items.filter(i=>i.pin),need=[];
+  for(const d of S.designs)for(let k=pins.filter(p=>p.d===d.id).length;k<d.qty;k++)need.push(d);
+  const A=(d)=>d.w*hOf(d),mx=d=>Math.max(d.w,hOf(d)),ord=f=>[...need].sort((a,b)=>f(b)-f(a)||(a.id<b.id?-1:1));
+  const tries=[[A,''],[mx,''],[A,'h'],[A,'v'],[hOf,''],[d=>Math.min(d.w,hOf(d)),''],[d=>d.w,'h'],[hOf,'v']];
+  let win=null,t0=performance.now(),ty=t0;const base=[];for(const p of pins)(base[p.s]??=[]).push(p);
+  for(const[f,pol]of tries){if(win&&performance.now()-t0>1800)break;const sh=[],out=[],bad=new Set();
+    const open=s=>{const o=grid();for(const p of base[s]||[])put(o,mask(D(p.d),p.r),cell(p.x),cell(p.y));return sh[s]={o,end:Math.max(0,...(base[s]||[]).map(p=>p.y+box(D(p.d),p.r)[1]))}};
+    for(let s=0;s<base.length;s++)open(s);
+    for(const d of ord(f)){if(bad.has(d.id))continue;let ok=null;
+      for(let s=0;s<40&&!ok;s++){const empty=!sh[s]&&!base[s];const q=sh[s]||open(s);let b=best(q.o,d,pol);if(!b&&pol)b=best(q.o,d,'');if(b){put(q.o,b.M,b.x,b.y);q.end=Math.max(q.end,b.y*C+b.M.bh);out.push({id:uid(),d:d.id,s,x:b.x*C,y:b.y*C,r:b.r});ok=1}else if(empty){sh.pop();break}}
+      if(!ok)bad.add(d.id);
+      if(performance.now()-ty>40){await tick();ty=performance.now();if(my!==tok)return}}
+    const sc=bad.size*1e6+sh.length*1e4+(sh.at(-1)?.end||0)*10+sh.reduce((a,q)=>a+q.end,0)/100;if(!win||sc<win.sc)win={sc,out,bad}}
+  if(my!==tok)return;S.items=[...pins,...(win?.out||[])];nofit=[...(win?.bad||[])];packing=false;const n=sheets();if(cur>=n)cur=n-1;if(!S.items.some(i=>i.id===sel))sel=null;save();render()}
+const sheets=()=>Math.max(1,...S.items.map(i=>i.s+1));
+const on=s=>S.items.filter(i=>i.s===s);
+function occ(list){const o=grid();for(const i of list)put(o,mask(D(i.d),i.r),cell(i.x),cell(i.y));return o}
+function freeRect(o){const a=Math.ceil(S.sheet.margin/C-1e-6),W=Math.floor((S.sheet.w-S.sheet.margin)/C+1e-6),H=Math.floor((S.sheet.h-S.sheet.margin)/C+1e-6),h=new Int32Array(W+1);let b=[0,0];
+  for(let y=a;y<H;y++){for(let x=a;x<W;x++)h[x]=o.b[y*o.k+(x>>5)]>>>(x&31)&1?0:h[x]+1;const st=[];for(let x=a;x<=W;x++){let l=x;const v=x<W?h[x]:0;while(st.length&&st.at(-1)[1]>=v){const[p,q]=st.pop();if(q*(x-p)>b[0]*b[1])b=[x-p,q];l=p}st.push([l,v])}}return b.map(v=>v*C)}
+
+/* ---------- historial y guardado ---------- */
+let past=[],next=[];const snap=()=>JSON.stringify(S);
+const change=(fn,pack=true)=>{past.push(snap());if(past.length>60)past.shift();next=[];fn();if(pack){render();repack()}else{save();render()}};
+const go=(a,b)=>{if(!a.length)return;b.push(snap());S=JSON.parse(a.pop());tok++;packing=false;nofit=[];cur=Math.min(cur,sheets()-1);if(!S.items.some(i=>i.id===sel))sel=null;
+  const cnt=S.designs.some(d=>S.items.filter(i=>i.d===d.id).length!==d.qty);render();cnt?repack():save()};
+let db=null;const req=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const store=m=>db.transaction('k',m).objectStore('k');
+async function openDb(){try{const r=indexedDB.open('mesa-dtf',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');db=await req(r)}catch{db=null}}
+let sT;const stored=new Set();let hist=[];
+const used=W=>{const l=new Set();for(const d of W.designs){l.add(d.src);const o=srcs.get(d.src)?.orig;if(o)l.add(o)}return[...l]};
+async function putSrcs(ids){for(const id of ids)if(!stored.has(id)&&srcs.has(id)){const{blob,name,orig,crop,man,old}=srcs.get(id);await req(store('readwrite').put({blob,name,orig,crop,man,old},'s'+id));stored.add(id)}}
+const full=e=>{console.warn(e);toast(e?.name==='QuotaExceededError'?'Este navegador se quedó sin espacio. Descarga copias y elimina mesas viejas del historial.':'No se pudo guardar en este navegador. Usa «Guardar trabajo».')};
+function save(){clearTimeout(sT);sT=setTimeout(async()=>{if(!db)return;try{await putSrcs(used(S));await req(store('readwrite').put({S,bg},'state'));
+  const keys=await req(store('readonly').getAllKeys()),live=new Set([...used(S),...hist.flatMap(h=>h.srcs)]);for(const k of keys)if(k[0]==='s'&&k!=='state'&&!live.has(k.slice(1))){stored.delete(k.slice(1));await req(store('readwrite').delete(k))}}catch(e){full(e)}},400)}
+
+/* ---------- historial de mesas ---------- */
+const bare=()=>{const W=JSON.parse(snap());for(const i of W.items)delete i.bad;return W};
+async function picture(W){const n=Math.max(1,...W.items.map(i=>i.s+1)),k=2.6,[c,x]=canvas(Math.round(W.sheet.w*k),Math.round(Math.min(W.sheet.h,W.sheet.w*2.5)*k));x.fillStyle='#e3e7e6';x.fillRect(0,0,c.width,c.height);
+  for(const i of W.items.filter(i=>!i.s)){const d=W.designs.find(d=>d.id===i.d),s=srcs.get(d.src),im=new Image;im.src=s.thumb;await im.decode();const w=d.w*k,h=d.w*s.crop.h/s.crop.w*k;x.setTransform(...mat(i.r,d.flip,i.x*k,i.y*k,w,h));x.drawImage(im,0,0,w,h)}return{pic:c.toDataURL(),n}}
+async function keep(name){if(!db||!S.designs.length)return false;try{const W=bare(),sig=JSON.stringify([W.sheet,W.designs,W.items]);let h=hist.find(h=>h.sig===sig);
+  if(h){h.t=Date.now();if(name)h.name=name}else{h={id:uid(),t:Date.now(),name:name||'Mesa de trabajo',S:W,sig,srcs:used(W),...await picture(W)};hist.push(h);await putSrcs(h.srcs);navigator.storage?.persist?.().catch(()=>{})}
+  await req(store('readwrite').put(h,'h'+h.id));hist.sort((a,b)=>b.t-a.t);return true}catch(e){hist=hist.filter(h=>stored.has(h.srcs[0]));full(e);return false}}
+async function readHist(){for(const k of await req(store('readonly').getAllKeys()))if(k[0]==='h')hist.push(await req(store('readonly').get(k)));hist.sort((a,b)=>b.t-a.t)}
+function drawHist(){const q=$('hQ').value.trim().toLowerCase(),l=hist.filter(h=>!q||[h.name,...h.S.designs.map(d=>d.name)].join(' ').toLowerCase().includes(q));$('hKeep').disabled=!S.designs.length||!db;$('hQ').hidden=hist.length<4;
+  $('hL').innerHTML=l.map(h=>`<div class="h" data-h="${esc(h.id)}"><img alt="" src="${h.pic}"><div><input type="text" id="hn-${esc(h.id)}" aria-label="Nombre" value="${esc(h.name)}"><p>${esc(new Date(h.t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}))} · ${h.n} ${h.n===1?'mesa':'mesas'} · ${h.S.items.length} ${h.S.items.length===1?'pieza':'piezas'}</p><p><small>${esc(h.S.designs.map(d=>`${d.name} ×${d.qty}`).join(', '))}</small></p><div class="row"><button data-a="open">Abrir</button><button data-a="zip">Descargar copia</button><button data-a="del">Eliminar</button></div></div></div>`).join('')||`<p>${hist.length?'Ninguna mesa coincide con la búsqueda.':'Aún no hay mesas guardadas. Cada vez que exportes, la mesa quedará aquí con sus imágenes.'}</p>`;
+  $('hI').textContent=db?'El historial vive solo en este navegador y se pierde si borras sus datos. Descarga una copia de lo importante.':'Este navegador no permite guardar historial. Usa «Guardar trabajo».';
+  navigator.storage?.estimate?.().then(e=>{if(db&&e.usage)$('hI').textContent+=` Espacio usado: ${mb(e.usage)}.`}).catch(()=>{})}
+$('bHist').onclick=()=>{$('hQ').value='';drawHist();$('dH').showModal()};$('hNo').onclick=()=>$('dH').close();$('hQ').oninput=drawHist;
+$('hKeep').onclick=async()=>{if(packing)return toast('Espera a que termine de acomodar');if(await keep()){drawHist();toast('Mesa guardada en el historial')}};
+$('hL').onchange=async e=>{const h=hist.find(h=>h.id===e.target.closest('[data-h]')?.dataset.h);if(!h)return;h.name=e.target.value.trim()||'Mesa de trabajo';try{await req(store('readwrite').put(h,'h'+h.id))}catch(e){full(e)}};
+$('hL').onclick=async e=>{const a=e.target.dataset.a,h=hist.find(h=>h.id===e.target.closest('[data-h]')?.dataset.h);if(!a||!h)return;const get=i=>req(store('readonly').get('s'+i));
+  if(a==='del'){if(!await ask(`¿Eliminar «${h.name}» del historial?`,'Eliminar'))return;try{await req(store('readwrite').delete('h'+h.id));hist=hist.filter(q=>q!==h);save();drawHist()}catch(e){full(e)}}
+  if(a==='zip')try{const rec={};for(const i of h.srcs)rec[i]=await get(i);await saveFile(clean(h.name)+'.zip',await workZip(h.S,rec))}catch(e){full(e)}
+  if(a==='open'){if(packing)return toast('Espera a que termine de acomodar');if(S.designs.length&&!await keep())if(!await ask('No pude guardar la mesa actual. ¿Abrir de todos modos?','Abrir'))return;try{toast('Abriendo…');tok++;packing=false;nofit=[];await load(JSON.parse(JSON.stringify(h.S)),get);for(const i of h.srcs)stored.add(i);past=[];next=[];$('dH').close();save();render();toast(`Abrí «${h.name}»`)}catch(e){console.warn(e);toast('No pude abrir esa mesa')}}};
+async function workZip(W,rec){const meta={},f=[];for(const i in rec){const s=rec[i];meta[i]={name:s.name,orig:s.orig,crop:s.crop,man:s.man,old:s.old};f.push([i+'.img',s.blob])}return zip([['trabajo.json',new Blob([JSON.stringify({v:1,S:W,meta})])],...f])}
+
+const opt=r=>r.crop?{crop:r.crop,man:r.man,old:r.old}:{old:true};
+async function load(state,get){const map={},one=async id=>{if(srcs.has(id))return id;const r=await get(id);if(!r)return null;if(r.orig)await one(r.orig);return analyze(r.blob,r.name,r.orig,{...opt(r),id})};
+  for(const id of new Set(state.designs.map(d=>d.src)))map[id]=await one(id);
+  state.designs=state.designs.filter(d=>map[d.src]);for(const d of state.designs)d.src=map[d.src];const ids=new Set(state.designs.map(d=>d.id));state.items=state.items.filter(i=>ids.has(i.d));S=state;cur=0;sel=null;render()}
+
+/* ---------- pantalla ---------- */
+const view=$('view'),board=$('board');let K=6;
+function fit(){const w=view.clientWidth-54,h=view.clientHeight-50;const narrow=innerWidth<=760;K=Math.max(1,(narrow?w/S.sheet.w:Math.min(w/S.sheet.w,h/S.sheet.h)))*zoom}
+function drawBoard(){fit();const{w,h}=S.sheet;board.className='bg-'+bg;board.style.width=w*K+'px';board.style.height=h*K+'px';
+  let t='';for(let c=0;c<=w;c+=10)t+=`<span class="tk" style="left:${c*K}px;top:-21px;transform:translateX(-50%)">${c}</span>`;for(let c=10;c<=h;c+=10)t+=`<span class="tk" style="right:calc(100% + 6px);top:${c*K}px;transform:translateY(-50%)">${c}</span>`;
+  const o=grid(),list=on(cur);for(const i of list){const d=D(i.d),s=srcs.get(d.src),[bw,bh]=box(d,i.r),M=mask(d,i.r),x=cell(i.x),y=cell(i.y);i.bad=hit(o,M,x,y);put(o,M,x,y);
+    t+=`<div class="it${i.id===sel?' sel':''}${i.pin?' pin':''}${i.bad?' bad':''}" data-i="${i.id}" style="left:${i.x*K}px;top:${i.y*K}px;width:${bw*K}px;height:${bh*K}px"><img alt="${esc(d.name)}" draggable="false" src="${s.thumb}" style="width:${d.w*K}px;height:${hOf(d)*K}px;transform:translate(-50%,-50%) rotate(${i.r*90}deg)${d.flip?' scaleX(-1)':''}"></div>`}
+  board.innerHTML=t;board._o=o}
+function stat(){const l=on(cur),tot=S.sheet.w*S.sheet.h;let h='';if(packing)h='<span>Acomodando…</span>';else if(!l.length)h=`<span>Mesa vacía de ${f1(S.sheet.w)} × ${f1(S.sheet.h)} cm</span>`;else{const a=l.reduce((s,i)=>s+mask(D(i.d),i.r).n*C*C,0),e=Math.max(...l.map(i=>i.y+box(D(i.d),i.r)[1])),fr=freeRect(board._o);
+    h=`<b>${Math.min(100,Math.round(a/tot*100))} % ocupado</b><span>${l.length} ${l.length===1?'pieza':'piezas'}</span><span>Largo usado: ${f1(e)} cm</span><span>${fr[0]*fr[1]<4?'Mesa llena':`Hueco libre: ${f1(fr[0])} × ${f1(fr[1])} cm`}</span>`;if(l.some(i=>i.bad))h+='<b style="color:#ffb3ad">Hay piezas encimadas o muy juntas</b>'}
+  if(nofit.length&&!packing)h+=`<b style="color:#ffb3ad">No ${nofit.length===1?'cabe':'caben'} en la mesa: ${nofit.map(i=>esc(D(i)?.name||'')).join(', ')}</b>`;$('stat').innerHTML=h}
+function render(){drawBoard();stat();const n=sheets();
+  $('tabs').innerHTML=Array.from({length:n},(_,i)=>`<button data-s="${i}" aria-pressed="${i===cur}">Mesa ${i+1}</button>`).join('');
+  $('empty').hidden=S.designs.length>0;$('undo').disabled=!past.length;$('redo').disabled=!next.length;$('bExport').disabled=!S.items.length;$('bgSel').value=bg;
+  $('list').innerHTML=S.designs.map(d=>{const s=srcs.get(d.src),q=qual(dpiOf(s,d.w));return`<div class="d" data-d="${d.id}"><button class="th chkbg" data-a="edit" aria-label="Editar ${esc(d.name)}"><img alt="" src="${s.thumb}"></button><div><div class="nm" title="${esc(d.name)}">${esc(d.name)}</div><div>${f1(d.w)} × ${f1(hOf(d))} cm</div></div><button data-a="edit">Editar</button><div class="q"><button data-a="less" aria-label="Quitar una copia">−</button><input type="text" inputmode="numeric" id="q-${d.id}" aria-label="Cantidad" value="${d.qty}"><button data-a="more" aria-label="Agregar una copia">+</button></div><small class="${q[0]}">${q[1].replace('Calidad ','').replace(/^./,c=>c.toUpperCase())}</small></div>`}).join('');
+  for(const[i,k]of[['cW','w'],['cH','h'],['cG','gap'],['cM','margin']])if(document.activeElement!==$(i))$(i).value=f1(S.sheet[k]);$('cMode').value=S.sheet.mode;selbar()}
+function selbar(){const i=S.items.find(i=>i.id===sel&&i.s===cur),b=$('selbar');b.hidden=!i;if(!i)return;b.innerHTML=`<button data-a="rot">Girar</button><button data-a="dup">Duplicar</button><button data-a="fill">Rellenar mesa</button><button data-a="pin">${i.pin?'Soltar':'Fijar'}</button><button data-a="edit">Editar</button><button data-a="del">Eliminar</button>`}
+const clamp=(i)=>{const[w,h]=box(D(i.d),i.r),m=S.sheet.margin,q=(v,M)=>Math.max(Math.ceil(m/C-1e-6),Math.min(Math.floor((M-m)/C+1e-6),Math.round(v/C)))*C;i.x=q(i.x,S.sheet.w-w);i.y=q(i.y,S.sheet.h-h)};
+function act(a){const i=S.items.find(i=>i.id===sel);if(!i)return;const d=D(i.d);
+  if(a==='rot'){const[w,h]=box(d,(i.r+1)%4);if(w>S.sheet.w||h>S.sheet.h)return toast('Girada no cabe en la mesa');change(()=>{const[a,b]=box(d,i.r);i.x+=(a-w)/2;i.y+=(b-h)/2;i.r=(i.r+1)%4;i.pin=true;clamp(i)},false)}
+  if(a==='dup')change(()=>{d.qty++});
+  if(a==='pin'){if(i.pin)change(()=>{i.pin=false});else change(()=>{i.pin=true},false)}
+  if(a==='edit')openEdit({design:d});
+  if(a==='del')change(()=>{S.items=S.items.filter(q=>q!==i);d.qty--;if(d.qty<1)S.designs=S.designs.filter(q=>q!==d);sel=null},false);
+  if(a==='fill'){const o=occ(on(cur)),add=[];let b;while(add.length<500&&(b=best(o,d,''))){put(o,b.M,b.x,b.y);add.push({id:uid(),d:d.id,s:cur,x:b.x*C,y:b.y*C,r:b.r})}if(!add.length)return toast('No cabe otra copia de este tamaño en esta mesa');change(()=>{S.items.push(...add);d.qty+=add.length},false);toast(add.length===1?'Agregué 1 copia':`Agregué ${add.length} copias`)}}
+$('selbar').onclick=e=>{const a=e.target.dataset.a;if(a)act(a)};
+$('tabs').onclick=e=>{if(e.target.dataset.s){cur=+e.target.dataset.s;sel=null;render()}};
+$('list').onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a,d=D(e.target.closest('[data-d]')?.dataset.d);if(!a||!d)return;if(a==='edit')openEdit({design:d});if(a==='more')change(()=>{d.qty=Math.min(500,d.qty+1)});if(a==='less')setQty(d,d.qty-1)};
+$('list').onchange=e=>{const d=D(e.target.closest('[data-d]')?.dataset.d),n=parseInt(e.target.value);if(d&&n>=0)setQty(d,Math.min(500,n));else render()};
+function setQty(d,n){change(()=>{d.qty=n;const mine=S.items.filter(i=>i.d===d.id).sort((a,b)=>!!b.pin-!!a.pin);const rm=new Set(mine.slice(Math.max(0,n)));S.items=S.items.filter(i=>!rm.has(i));if(n<1)S.designs=S.designs.filter(q=>q!==d)})}
+/* arrastrar */
+let dr=null;
+board.onpointerdown=e=>{const el=e.target.closest('.it');if(!el){if(sel){sel=null;render()}return}const id=el.dataset.i,was=sel===id;if(!was){sel=id;for(const q of board.querySelectorAll('.sel'))q.classList.remove('sel');el.classList.add('sel');selbar()}
+  if(e.button||packing||(e.pointerType==='touch'&&!was))return;const i=S.items.find(i=>i.id===id);dr={i,el,px:e.clientX,py:e.clientY,x:i.x,y:i.y,mv:false,b:snap()};el.setPointerCapture(e.pointerId)};
+board.onpointermove=e=>{if(!dr)return;const dx=e.clientX-dr.px,dy=e.clientY-dr.py;if(!dr.mv&&Math.hypot(dx,dy)<4)return;dr.mv=true;dr.i.x=dr.x+dx/K;dr.i.y=dr.y+dy/K;clamp(dr.i);dr.el.style.left=dr.i.x*K+'px';dr.el.style.top=dr.i.y*K+'px'};
+board.onpointerup=board.onpointercancel=()=>{if(!dr)return;const q=dr;dr=null;if(!q.mv)return;past.push(q.b);next=[];q.i.pin=true;save();render()};
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
+  if(m&&k==='z'){e.preventDefault();e.shiftKey?go(next,past):go(past,next)}else if(m&&k==='y'){e.preventDefault();go(next,past)}else if(m||!sel)return;else if(k==='delete'||k==='backspace'){e.preventDefault();act('del')}else if(k==='r')act('rot');else if(k==='escape'){sel=null;render()}
+  else if(k.startsWith('arrow')){e.preventDefault();const i=S.items.find(i=>i.id===sel),s=e.shiftKey?1:C;change(()=>{i.x+=k==='arrowright'?s:k==='arrowleft'?-s:0;i.y+=k==='arrowdown'?s:k==='arrowup'?-s:0;i.pin=true;clamp(i)},false)}});
+$('undo').onclick=()=>go(past,next);$('redo').onclick=()=>go(next,past);
+$('tidy').onclick=()=>change(()=>{for(const i of S.items)i.pin=false});
+$('zi').onclick=()=>{zoom=Math.min(8,zoom*1.35);drawBoard();stat()};$('zo').onclick=()=>{zoom=Math.max(.3,zoom/1.35);drawBoard();stat()};$('zf').onclick=()=>{zoom=1;drawBoard();stat()};
+$('bgSel').onchange=e=>{bg=e.target.value;drawBoard();save()};
+const cfg=(id,k,lo,hi)=>$(id).onchange=e=>{const v=num(e.target.value);if(!(v>=lo&&v<=hi)){toast(`Usa un valor entre ${f1(lo)} y ${f1(hi)} cm`);e.target.value=f1(S.sheet[k]);return}change(()=>{S.sheet[k]=v})};
+cfg('cW','w',5,200);cfg('cH','h',5,500);cfg('cG','gap',0,10);cfg('cM','margin',0,10);$('cMode').onchange=e=>change(()=>{S.sheet.mode=e.target.value});
+new ResizeObserver(()=>{if(board._o)drawBoard()}).observe(view);
+
+/* ---------- pedir medida ---------- */
+let queue=[],Ed=null;
+async function addFiles(fs){for(const f of fs)if(/^image\/(png|jpeg|webp)$/.test(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name))queue.push(f);else toast(`«${f.name}» no es una imagen PNG, JPG o WebP`);if(!$('dE').open)nextFile()}
+async function nextFile(){const f=queue.shift();if(!f)return;const name=f.name.replace(/\.[^.]+$/,'');toast(`Leyendo ${name}…`);try{const src=await analyze(f,name);$('toast').hidden=true;openEdit({src,name})}catch(e){toast(`No pude leer «${name}». ${e.message?.startsWith('La imagen')?e.message:'El archivo está dañado o es muy grande para este equipo.'}`);nextFile()}}
+let lastAx='w',lastV='';
+function openEdit({design:d,src,name}){Ed={d,src:d?d.src:src,name:d?d.name:name};$('eT').textContent=Ed.name;$('eOk').textContent=d?'Guardar cambios':'Agregar';$('eNo').textContent=d?'Cancelar':'Omitir';
+  $(d||lastAx==='w'?'axW':'axH').checked=true;$('eV').value=d?f1(d.w).replace(/\./g,''):lastV;$('eN').value=d?d.qty:1;$('eR').checked=d?d.rot:true;$('eF').checked=d?!!d.flip:false;$('eAll').checked=false;$('eAllL').hidden=!!d||!queue.length;$('eAllT').textContent=queue.length===1?"Usar esta medida también en la imagen que falta":`Usar esta medida en las ${queue.length} imágenes que faltan`;
+  edSrc();$('dE').showModal();$('eV').focus();$('eV').select()}
+const pct=v=>v>0&&v<.01?'menos de 1 %':Math.round(v*100)+' %';
+function edSrc(){cutMode(false);$('kAuto').hidden=!srcs.get(Ed.src).man&&!srcs.get(Ed.src).old;const s=srcs.get(Ed.src),im=new Image;im.src=s.thumb;im.alt='';$('eImg').replaceChildren(im);$('eInfo').textContent=`${s.crop.w} × ${s.crop.h} píxeles.`+(s.trim?` Recorté ${pct(1-s.crop.w/s.W)} del ancho y ${pct(1-s.crop.h/s.H)} del alto${s.man?'':' que estaban vacíos'}. La medida que escribas es la de lo que ves arriba.`:' No encontré espacio vacío en los bordes.')+(s.opaque?' No tiene transparencia: se imprimirá el rectángulo completo.':s.semi>.15?` ${Math.round(s.semi*100)} % es semitransparente.`:'');$('fUndo').hidden=!s.orig;calc()}
+function calc(){const s=srcs.get(Ed.src),v=num($('eV').value),r=s.crop.h/s.crop.w,ax=$('axW').checked;const w=ax?v:v/r,h=w*r;$('eOk').disabled=!(v>0)||!!cr;if(!(v>0)){Ed.w=null;$('eRes').textContent=`Escribe el ${ax?'ancho':'alto'} en centímetros`;$('eQ').textContent='';return}
+  Ed.w=Ed.d&&ax&&f1(Ed.d.w)===f1(v)?Ed.d.w:w;$('eRes').textContent=`Quedará de ${f1(w)} × ${f1(h)} cm`;const dpi=dpiOf(s,w),q=qual(dpi),M=S.sheet.margin*2,W=S.sheet.w-M,H=S.sheet.h-M,rot=$('eR').checked,fits=(w<=W+1e-6&&h<=H+1e-6)||(rot&&h<=W+1e-6&&w<=H+1e-6);
+  $('eQ').className=fits?q[0]:'t-bad';$('eQ').textContent=!fits?`No cabe en la mesa de ${f1(S.sheet.w)} × ${f1(S.sheet.h)} cm`:`${q[1]} (${Math.round(dpi)} DPI).`+(dpi<150?` Para buena calidad, no pases de ${f1(s.crop.w/150*IN)} × ${f1(s.crop.h/150*IN)} cm.`:'');if(!fits)$('eOk').disabled=true}
+for(const i of['eV','axW','axH','eR'])$(i).oninput=calc;
+const swap=(id)=>{$(id).addEventListener('change',()=>{const s=srcs.get(Ed.src),r=s.crop.h/s.crop.w;if(Ed.w&&Ed.d){$('eV').value=f1($('axW').checked?Ed.w:Ed.w*r).replace(/\./g,'')}calc()})};swap('axW');swap('axH');
+/* recorte manual: el cuadro va en píxeles de la imagen */
+let cr=null;
+function cutMode(v){for(const i of['cutw','cutOn'])$(i).hidden=!v;$('eImg').hidden=$('cutOff').hidden=v;if(!v)cr=null;else $('eOk').disabled=true}
+function cutDraw(){const s=srcs.get(Ed.src),c=cr.c,b=$('cbox').style;b.left=c.x/s.W*100+'%';b.top=c.y/s.H*100+'%';b.width=c.w/s.W*100+'%';b.height=c.h/s.H*100+'%'}
+function cutMove(e,o,dx,dy){const s=srcs.get(Ed.src),m=Math.max(4,Math.round(Math.max(s.W,s.H)*.01)),L=(v,a,b)=>Math.round(Math.max(a,Math.min(b,v)));let{x,y,w,h}=o,x2=x+w,y2=y+h;
+  if(e==='m'){x=L(x+dx,0,s.W-w);y=L(y+dy,0,s.H-h);x2=x+w;y2=y+h}else{if(e.includes('w'))x=L(x+dx,0,x2-Math.min(m,w));if(e.includes('e'))x2=L(x2+dx,x+Math.min(m,w),s.W);if(e.includes('n'))y=L(y+dy,0,y2-Math.min(m,h));if(e.includes('s'))y2=L(y2+dy,y+Math.min(m,h),s.H)}
+  cr.c={x,y,w:x2-x,h:y2-y};cutDraw()}
+$('kOpen').onclick=async()=>{const s=srcs.get(Ed.src);try{const b=await createImageBitmap(s.blob),f=Math.min(1,1000/Math.max(s.W,s.H)),[c,x]=canvas(Math.max(1,Math.round(s.W*f)),Math.max(1,Math.round(s.H*f)));x.drawImage(b,0,0,c.width,c.height);b.close();
+    const H=[['nw',0,0,'Esquina superior izquierda'],['n',50,0,'Borde de arriba'],['ne',100,0,'Esquina superior derecha'],['e',100,50,'Borde derecho'],['se',100,100,'Esquina inferior derecha'],['s',50,100,'Borde de abajo'],['sw',0,100,'Esquina inferior izquierda'],['w',0,50,'Borde izquierdo']];
+    $('cut').innerHTML=`<img alt="Imagen completa" draggable="false" style="max-width:100%" src="${c.toDataURL()}"><div id="cbox" data-e="m">${H.map(h=>`<button data-e="${h[0]}" aria-label="${h[3]}" style="left:${h[1]}%;top:${h[2]}%;cursor:${h[0]}-resize"></button>`).join('')}</div>`;
+    cr={c:{...s.crop}};cutMode(true);cutDraw()}catch{toast('No pude abrir la imagen completa en este equipo')}};
+$('cut').onpointerdown=e=>{const k=e.target.dataset.e;if(!k||!cr)return;e.preventDefault();cr.d={k,o:{...cr.c},x:e.clientX,y:e.clientY};$('cut').setPointerCapture(e.pointerId)};
+$('cut').onpointermove=e=>{if(!cr?.d)return;const s=srcs.get(Ed.src),z=s.W/$('cut').querySelector('img').clientWidth;cutMove(cr.d.k,cr.d.o,(e.clientX-cr.d.x)*z,(e.clientY-cr.d.y)*z)};
+$('cut').onpointerup=$('cut').onpointercancel=()=>{if(cr)cr.d=null};
+$('cut').onkeydown=e=>{const v={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!v||!cr)return;e.preventDefault();const n=Math.max(1,srcs.get(Ed.src).W/200);cutMove(e.target.dataset.e,{...cr.c},v[0]*n,v[1]*n)};
+const recut=async op=>{const s=srcs.get(Ed.src),bs=['kOk','kAll','kNo','kAuto','kOpen','eOk'].map($);bs.forEach(b=>b.disabled=true);try{Ed.src=await analyze(s.blob,s.name,s.orig,op)}catch(e){toast(e.message||'No pude recortar la imagen')}bs.forEach(b=>b.disabled=false);edSrc()};
+$('kOk').onclick=()=>recut({crop:cr.c,man:true});$('kAll').onclick=()=>{const s=srcs.get(Ed.src);cr.c={x:0,y:0,w:s.W,h:s.H};cutDraw()};$('kNo').onclick=()=>{cutMode(false);calc()};$('kAuto').onclick=()=>recut({});
+const doFix=k=>async()=>{const b=['fBg','fAll','fHard','fUndo','eOk'].map($);b.forEach(x=>x.disabled=true);await tick();try{const old=Ed.src;Ed.src=k==='undo'?srcs.get(old).orig:await fix(old,k)}catch(e){toast(e.message||'No pude corregir la imagen')}b.forEach(x=>x.disabled=false);edSrc()};
+$('fBg').onclick=doFix('bg');$('fAll').onclick=doFix('all');$('fHard').onclick=doFix('hard');$('fUndo').onclick=doFix('undo');
+$('eV').onkeydown=e=>{if(e.key==='Enter'&&!$('eOk').disabled){e.preventDefault();$('eOk').click()}};
+$('eOk').onclick=async()=>{const n=Math.max(1,Math.min(500,parseInt($('eN').value)||1)),o={src:Ed.src,w:Ed.w,rot:$('eR').checked,flip:$('eF').checked},d=Ed.d,same=$('eAll').checked&&!$('eAllL').hidden,ax=$('axW').checked?'w':'h',v=num($('eV').value);
+  $('dE').close('ok');
+  if(d){change(()=>{const re=d.w!==o.w||d.src!==o.src;Object.assign(d,o);if(re)for(const i of S.items)if(i.d===d.id)i.pin=false;const mine=S.items.filter(i=>i.d===d.id);d.qty=n;const rm=new Set(mine.slice(n));S.items=S.items.filter(i=>!rm.has(i))});return}
+  lastAx=ax;lastV=$('eV').value;const add=[{id:uid(),name:Ed.name,qty:n,...o}];
+  if(same){const fs=queue.splice(0);for(const f of fs){const name=f.name.replace(/\.[^.]+$/,'');toast(`Leyendo ${name}…`);try{const src=await analyze(f,name),c=srcs.get(src).crop;add.push({id:uid(),name,qty:n,...o,src,w:ax==='w'?v:v*c.w/c.h})}catch{toast(`No pude leer «${name}»`)}}}
+  change(()=>S.designs.push(...add));nextFile()};
+$('eNo').onclick=()=>{$('dE').close();if(!Ed.d)nextFile()};$('dE').oncancel=e=>{e.preventDefault();$('eNo').click()};
+$('add').onclick=()=>$('file').click();$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+let dc=0;const hasF=e=>e.dataTransfer?.types?.includes('Files');addEventListener('dragenter',e=>{if(hasF(e)){dc++;$('drop').hidden=false}});addEventListener('dragleave',e=>{if(hasF(e)&&--dc<=0){dc=0;$('drop').hidden=true}});addEventListener('dragover',e=>{if(hasF(e))e.preventDefault()});addEventListener('drop',e=>{if(!hasF(e))return;e.preventDefault();dc=0;$('drop').hidden=true;addFiles([...e.dataTransfer.files])});
+addEventListener('paste',e=>{const f=[...e.clipboardData.files];if(f.length)addFiles(f)});
+
+/* ---------- archivos de impresión: se dibujan por franjas para no agotar la memoria ---------- */
+const crcT=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n});
+const crc=(b,c=0xffffffff)=>{for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return c};
+const te=new TextEncoder(),u32=n=>new Uint8Array([n>>>24,n>>>16,n>>>8,n]);
+const chunk=(t,b)=>{const T=te.encode(t);return[u32(b.length),T,b,u32((crc(b,crc(T))^0xffffffff)>>>0)]};
+function deflater(){const cs=new CompressionStream('deflate'),w=cs.writable.getWriter(),r=cs.readable.getReader(),out=[];const done=(async()=>{for(;;){const{value,done}=await r.read();if(done)return out;out.push(value)}})();return{write:b=>w.write(b),end:async()=>{await w.close();return done}}}
+/* filtro PNG por fila: Sub o Up, el que comprima mejor */
+function filt(p,W,rows,n,prev){const L=W*n,o=new Uint8Array((L+1)*rows);for(let j=0;j<rows;j++){const s=j*L,q=j*(L+1),up=j?p:prev,us=j?s-L:0;let a=0,b=0;for(let i=n;i<L;i+=37){let v=(p[s+i]-p[s+i-n])&255;a+=v>127?256-v:v;v=(p[s+i]-up[us+i])&255;b+=v>127?256-v:v}
+  if(b<=a){o[q]=2;for(let i=0;i<L;i++)o[q+1+i]=p[s+i]-up[us+i]}else{o[q]=1;for(let i=0;i<n;i++)o[q+1+i]=p[s+i];for(let i=n;i<L;i++)o[q+1+i]=p[s+i]-p[s+i-n]}}return o}
+/* matriz que coloca el diseño (w×h) girado en X,Y */
+function mat(r,fl,X,Y,w,h){let m=[[1,0,0,1,X,Y],[0,1,-1,0,X+h,Y],[-1,0,0,-1,X+w,Y+h],[0,-1,1,0,X,Y+w]][r];if(fl)m=[-m[0],-m[1],m[2],m[3],m[4]+m[0]*w,m[5]+m[1]*w];return m}
+async function strips(list,Hcm,dpi,cb,prog){const k=dpi/IN,W=Math.round(S.sheet.w*k),H=Math.round(Hcm*k),R=256,[,x]=canvas(W,R,1),bm=new Map();
+  const E=list.map(i=>{const d=D(i.d),w=Math.max(1,Math.round(d.w*k)),h=Math.max(1,Math.round(hOf(d)*k)),X=Math.round(i.x*k),Y=Math.round(i.y*k);return{d,w,h,Y,H:i.r%2?w:h,m:mat(i.r,d.flip,X,Y,w,h)}});
+  for(let y=0;y<H;y+=R){const h=Math.min(R,H-y);x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,R);
+    for(const e of E)if(e.Y<y+h&&e.Y+e.H>y){let b=bm.get(e.d.id);if(!b){const s=srcs.get(e.d.src),c=s.crop;try{b=await createImageBitmap(s.blob,c.x,c.y,c.w,c.h,{resizeWidth:e.w,resizeHeight:e.h,resizeQuality:'high'})}catch{b=await createImageBitmap(s.blob,c.x,c.y,c.w,c.h)}bm.set(e.d.id,b)}
+      const m=e.m;x.setTransform(m[0],m[1],m[2],m[3],m[4],m[5]-y);x.imageSmoothingEnabled=b.width!==e.w||b.height!==e.h;x.imageSmoothingQuality='high';x.drawImage(b,0,0,e.w,e.h)}
+    for(const[id,b]of bm)if(!E.some(e=>e.d.id===id&&e.Y+e.H>y+R)){b.close();bm.delete(id)}
+    await cb(x.getImageData(0,0,W,h).data,h,W,H);prog((y+h)/H);await tick()}return[W,H]}
+async function mkPng(list,H,dpi,prog){const z=deflater();let prev=null;const[W,Hp]=await strips(list,H,dpi,async(p,h,W)=>{prev??=new Uint8Array(W*4);await z.write(filt(p,W,h,4,prev));prev=p.slice((h-1)*W*4,h*W*4)},prog);
+  const ih=new Uint8Array(13);ih.set(u32(W));ih.set(u32(Hp),4);ih.set([8,6,0,0,0],8);const ppm=Math.round(dpi/.0254),ph=new Uint8Array(9);ph.set(u32(ppm));ph.set(u32(ppm),4);ph[8]=1;
+  const parts=[new Uint8Array([137,80,78,71,13,10,26,10]),...chunk('IHDR',ih),...chunk('sRGB',new Uint8Array([0])),...chunk('pHYs',ph)];for(const c of await z.end())parts.push(...chunk('IDAT',c));parts.push(...chunk('IEND',new Uint8Array(0)));return new Blob(parts,{type:'image/png'})}
+async function mkTif(list,H,dpi,prog){const parts=[null],off=[],len=[];let pos=8;const[W,Hp]=await strips(list,H,dpi,async(p,h,W)=>{const L=W*4,o=new Uint8Array(L*h);for(let j=0;j<h;j++){const s=j*L;for(let i=0;i<4;i++)o[s+i]=p[s+i];for(let i=4;i<L;i++)o[s+i]=p[s+i]-p[s+i-4]}const z=deflater();z.write(o);let n=0;for(const c of await z.end()){parts.push(c);n+=c.length}off.push(pos);len.push(n);pos+=n;if(pos&1){parts.push(new Uint8Array(1));pos++}},prog);
+  const N=off.length,big=new DataView(new ArrayBuffer(8+16+8*N));let q=0;const b0=pos;for(let i=0;i<4;i++)big.setUint16(i*2,8,true);big.setUint32(8,dpi,true);big.setUint32(12,1,true);big.setUint32(16,dpi,true);big.setUint32(20,1,true);off.forEach((v,i)=>big.setUint32(24+i*4,v,true));len.forEach((v,i)=>big.setUint32(24+N*4+i*4,v,true));
+  const T=[[256,4,1,W],[257,4,1,Hp],[258,3,4,b0],[259,3,1,8],[262,3,1,2],[273,4,N,N>1?b0+24:off[0]],[277,3,1,4],[278,4,1,256],[279,4,N,N>1?b0+24+N*4:len[0]],[282,5,1,b0+8],[283,5,1,b0+16],[284,3,1,1],[296,3,1,2],[317,3,1,2],[338,3,1,2]],v=new DataView(new ArrayBuffer(2+T.length*12+4));v.setUint16(0,T.length,true);T.forEach((t,i)=>{q=2+i*12;v.setUint16(q,t[0],true);v.setUint16(q+2,t[1],true);v.setUint32(q+4,t[2],true);t[1]===3&&t[2]===1?v.setUint16(q+8,t[3],true):v.setUint32(q+8,t[3],true)});
+  const hd=new DataView(new ArrayBuffer(8));hd.setUint16(0,0x4949);hd.setUint16(2,42,true);hd.setUint32(4,b0+big.byteLength,true);parts[0]=hd;parts.push(big,v);return new Blob(parts,{type:'image/tiff'})}
+async function mkPdf(list,H,_,prog){const pt=72/IN,ds=[...new Set(list.map(i=>i.d))].map(D),parts=[],xr=[0];let pos=0;const add=b=>{if(typeof b==='string')b=te.encode(b);parts.push(b);pos+=b.length},obj=n=>{xr[n]=pos;add(n+' 0 obj\n')},stream=(n,dict,cs)=>{obj(n);add(`<<${dict}/Length ${cs.reduce((a,c)=>a+c.length,0)}>>\nstream\n`);cs.forEach(add);add('\nendstream\nendobj\n')};
+  add('%PDF-1.4\n');add(new Uint8Array([37,226,227,207,211,10]));let c='';for(const i of list){const d=D(i.d),w=d.w*pt,h=hOf(d)*pt,m=mat(i.r,d.flip,i.x*pt,i.y*pt,w,h),P=H*pt;c+=`q ${[m[0]*w,-m[1]*w,-m[2]*h,m[3]*h,m[4]+m[2]*h,P-m[5]-m[3]*h].map(v=>v.toFixed(4)).join(' ')} cm /I${ds.indexOf(d)} Do Q\n`}
+  obj(1);add('<</Type/Catalog/Pages 2 0 R>>\nendobj\n');obj(2);add('<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');obj(3);add(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${(S.sheet.w*pt).toFixed(3)} ${(H*pt).toFixed(3)}]/Group<</S/Transparency/CS/DeviceRGB>>/Contents 4 0 R/Resources<</XObject<<${ds.map((_,i)=>`/I${i} ${5+i*2} 0 R`).join('')}>>>>>>\nendobj\n`);stream(4,'',[te.encode(c)]);
+  for(let n=0;n<ds.length;n++){const s=srcs.get(ds[n].src),{x:cx,y:cy,w,h}=s.crop,b=await createImageBitmap(s.blob,cx,cy,w,h),R=256,[,x]=canvas(w,Math.min(R,h),1),zc=deflater(),za=deflater();let pc=new Uint8Array(w*3),pa=new Uint8Array(w);
+    for(let y=0;y<h;y+=R){const r=Math.min(R,h-y);x.clearRect(0,0,w,R);x.drawImage(b,0,y,w,r,0,0,w,r);const p=x.getImageData(0,0,w,r).data,C3=new Uint8Array(w*r*3),A=new Uint8Array(w*r);for(let i=0,j=0,k=0;i<p.length;i+=4){C3[j++]=p[i];C3[j++]=p[i+1];C3[j++]=p[i+2];A[k++]=p[i+3]}await zc.write(filt(C3,w,r,3,pc));await za.write(filt(A,w,r,1,pa));pc=C3.slice(-w*3);pa=A.slice(-w);prog((n+(y+r)/h)/ds.length);await tick()}b.close();
+    const dict=(cs,n)=>`/Type/XObject/Subtype/Image/Width ${w}/Height ${h}/BitsPerComponent 8/ColorSpace/${cs}/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors ${n}/BitsPerComponent 8/Columns ${w}>>`;stream(5+n*2,dict('DeviceRGB',3)+`/SMask ${6+n*2} 0 R`,await zc.end());stream(6+n*2,dict('DeviceGray',1),await za.end())}
+  const at=pos;add(`xref\n0 ${xr.length}\n0000000000 65535 f \n`+xr.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${xr.length}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`);return new Blob(parts,{type:'application/pdf'})}
+
+const dl=(async()=>{try{return await window.claude?.use?.('downloads')||null}catch{return null}})();
+async function saveFile(filename,data){if(window.claude?.use){const d=await dl;if(!d){toast('Desde este enlace no se pueden descargar archivos. Pide el archivo HTML del programa a quien te lo compartió.');return}try{await d.save({filename,data});toast('Archivo guardado')}catch(e){toast(e.code==='declined'?'No se guardó el archivo':e.code==='too_large'?'El archivo es muy pesado para esta app. Ábrela en el PC.':e.code==='rate_limited'?'Espera un momento y vuelve a intentarlo':'Este equipo no permitió guardar. Prueba desde el navegador del PC.')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
+const mb=n=>n<1e6?`${Math.max(1,Math.round(n/1e3))} KB`:`${f1(n/1e6)} MB`,clean=s=>s.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'mesa-dtf';
+$('bExport').onclick=()=>{if(packing)return toast('Espera a que termine de acomodar');$('xOut').replaceChildren();$('xP').hidden=true;$('xSL').hidden=sheets()<2;
+  const low=S.designs.filter(d=>dpiOf(srcs.get(d.src),d.w)<100).map(d=>d.name),w=[];if(S.items.some(i=>i.bad))w.push('Hay piezas encimadas o más juntas que la separación.');if(low.length)w.push(`Se verán pixeladas: ${low.join(', ')}.`);if(nofit.length)w.push('Hay diseños que no caben y no saldrán en el archivo.');$('xWarn').textContent=w.join(' ');$('dX').showModal()};
+let busy=false;$('xNo').onclick=()=>{if(!busy)$('dX').close()};$('dX').oncancel=e=>{if(busy)e.preventDefault()};
+$('xGo').onclick=async()=>{busy=true;$('xGo').disabled=$('xNo').disabled=true;$('xOut').replaceChildren();$('xP').hidden=false;const F=$('xF').value,all=$('xS').value==='all'&&sheets()>1,L=all?[...Array(sheets()).keys()]:[cur];
+  try{for(const s of L){const l=on(s);if(!l.length)continue;$('xM').textContent=`Preparando mesa ${s+1}…`;$('xB').value=0;const H=$('xT').checked?Math.min(S.sheet.h,Math.max(...l.map(i=>i.y+box(D(i.d),i.r)[1]))+S.sheet.margin):S.sheet.h;
+      const b=await({png:mkPng,pdf:mkPdf,tif:mkTif})[F](l,H,300,v=>$('xB').value=v),name=`${clean($('xName').value)}${sheets()>1?'-'+(s+1):''}-${f1(S.sheet.w).replace(/\./g,'')}x${f1(H).replace(/\./g,'')}cm.${F}`.replace(/,/g,'_'),bt=document.createElement('button');bt.className='hot';bt.textContent=`Guardar mesa ${s+1} (${mb(b.size)})`;bt.onclick=()=>saveFile(name,b);$('xOut').append(bt)}
+    const kept=await keep($('xName').value.trim());$('xM').textContent='Listo. Al imprimir, pide escala 100 %.'+(kept?' Esta mesa quedó en el historial.':'')}catch(e){console.error(e);$('xM').textContent='Este equipo se quedó sin memoria. Guarda el trabajo y expórtalo desde el PC, o prueba con PDF.'}
+  busy=false;$('xGo').disabled=$('xNo').disabled=false};
+
+/* ---------- trabajo en .zip ---------- */
+async function zip(files){const parts=[],cd=[];let pos=0,cl=0;for(const[n,b]of files){const u=new Uint8Array(await b.arrayBuffer()),N=te.encode(n),c=(crc(u)^0xffffffff)>>>0,h=(sig,x)=>{const v=new DataView(new ArrayBuffer(x?46:30));let p=0;const w4=a=>{v.setUint32(p,a,true);p+=4},w2=a=>{v.setUint16(p,a,true);p+=2};w4(sig);if(x)w2(20);w2(20);w2(0);w2(0);w2(0);w2(0x21);w4(c);w4(u.length);w4(u.length);w2(N.length);w2(0);if(x){w2(0);w2(0);w2(0);w4(0);w4(pos)}return v};const H=h(0x04034b50);cd.push(h(0x02014b50,1),N);cl+=46+N.length;parts.push(H,N,b);pos+=30+N.length+u.length}
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,pos,true);return new Blob([...parts,...cd,e],{type:'application/zip'})}
+async function unzip(f){const out={};let p=0;while(p+30<=f.size){const v=new DataView(await f.slice(p,p+30).arrayBuffer());if(v.getUint32(0,true)!==0x04034b50)break;if(v.getUint16(8,true))throw 0;const n=v.getUint32(18,true),l=v.getUint16(26,true),x=v.getUint16(28,true);out[await f.slice(p+30,p+30+l).text()]=f.slice(p+30+l+x,p+30+l+x+n);p+=30+l+x+n}return out}
+const ask=(t,y)=>new Promise(r=>{$('cT').textContent=t;$('cYes').textContent=y;const d=$('dC');d.returnValue='';$('cYes').onclick=()=>d.close('y');$('cNo').onclick=()=>d.close('');d.onclose=()=>r(d.returnValue==='y');d.showModal()});
+$('pSave').onclick=async()=>{if(!S.designs.length)return toast('Todavía no hay diseños que guardar');saveFile('trabajo-mesa-dtf.zip',await workZip(bare(),Object.fromEntries(used(S).map(i=>[i,srcs.get(i)]))))};
+$('pOpen').onclick=()=>$('pFile').click();$('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const z=await unzip(f),j=JSON.parse(await z['trabajo.json'].text());if(!j.S?.sheet||!Array.isArray(j.S.designs)||!Array.isArray(j.S.items))throw 0;if(S.designs.length&&!await ask('Se reemplazará lo que tienes en la mesa.','Abrir trabajo'))return;await keep();tok++;packing=false;nofit=[];await load(j.S,async i=>j.meta[i]&&z[i+'.img']&&{...j.meta[i],blob:z[i+'.img']});past=[];next=[];save();render();toast('Trabajo abierto')}catch{toast('Ese archivo no es un trabajo guardado desde aquí')}};
+$('pNew').onclick=async()=>{if(S.designs.length&&!await ask(db?'La mesa actual quedará en el historial y empezarás una vacía.':'¿Quitar todos los diseños y empezar de cero?','Empezar de cero'))return;if(!packing)await keep();change(()=>{const s=S.sheet;S=fresh();S.sheet=s;sel=null;cur=0})};
+
+/* ---------- ejemplos ---------- */
+$('demo').onclick=async()=>{const mk=async(name,w,h,f)=>{const[c,x]=canvas(w,h);f(x,w,h);return analyze(await new Promise(r=>c.toBlob(r,'image/png')),name)};
+  const star=(x,cx,cy,R,r,n)=>{x.beginPath();for(let i=0;i<n*2;i++){const q=i%2?r:R,a=i*Math.PI/n-Math.PI/2;x.lineTo(cx+q*Math.cos(a),cy+q*Math.sin(a))}x.closePath();x.fill()};
+  const a=await mk('Ejemplo: sol',2400,2400,(x,w)=>{x.fillStyle='#f39a1d';star(x,w/2,w/2,w*.48,w*.33,14);x.fillStyle='#ffd24a';x.beginPath();x.arc(w/2,w/2,w*.27,0,7);x.fill()});
+  const b=await mk('Ejemplo: letrero',3000,1000,(x,w,h)=>{x.font='900 760px Arial Black,Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.lineWidth=70;x.strokeStyle='#1b1b3a';x.strokeText('HOLA',w/2,h/2);x.fillStyle='#e5127d';x.fillText('HOLA',w/2,h/2)});
+  const c=await mk('Ejemplo: luna',1600,2000,(x,w,h)=>{x.fillStyle='#2f6fd0';x.beginPath();x.arc(w*.5,h*.5,w*.47,.9,5.4);x.arc(w*.8,h*.46,w*.42,4.75,1.55,true);x.closePath();x.fill();x.fillStyle='#ffd24a';star(x,w*.76,h*.46,w*.17,w*.07,5)});
+  change(()=>S.designs.push({id:uid(),name:'Ejemplo: sol',src:a,w:22,qty:3,rot:true,flip:false},{id:uid(),name:'Ejemplo: letrero',src:b,w:26,qty:3,rot:true,flip:false},{id:uid(),name:'Ejemplo: luna',src:c,w:12,qty:4,rot:true,flip:false}))};
+
+render();
+(async()=>{await openDb();if(!db)return;try{await readHist()}catch(e){console.warn(e)}try{const r=await req(store('readonly').get('state'));if(r?.S?.designs?.length&&!S.designs.length){bg=r.bg||'c';await load(r.S,i=>req(store('readonly').get('s'+i)));for(const i of used(S))stored.add(i);save()}}catch(e){console.warn(e)}})();
+window.mesa={get S(){return S},get packing(){return packing},make:(f,H=S.sheet.h)=>({png:mkPng,pdf:mkPdf,tif:mkTif})[f](on(cur),H,300,()=>{})};
+}
+</script>
+<script>if('serviceWorker'in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker.register('sw.js').catch(()=>{})</script></body></html>
