@@ -58,9 +58,9 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 <label><span>Margen al borde (cm)</span><input type="text" inputmode="decimal" id="cM"></label></div>
 <label style="display:block;margin-top:10px"><span>Cómo encajar</span><select id="cMode"><option value="forma">Por la forma del diseño (ahorra más)</option><option value="rect">Por rectángulos (más fácil de cortar)</option></select></label>
 </details>
-<details><summary>Guardar o abrir un trabajo</summary>
-<div class="row"><button id="pSave">Guardar trabajo</button><button id="pOpen">Abrir trabajo</button><button id="pNew">Empezar de cero</button></div>
-<input type="file" id="pFile" accept=".zip" hidden><small style="display:block;margin-top:8px">El trabajo se guarda solo en este navegador. Usa «Guardar trabajo» para pasarlo del PC al teléfono o conservar una copia.</small></details>
+<details><summary>Compartir o importar una mesa</summary>
+<div class="row"><button id="pSave">Compartir mesa</button><button id="pOpen">Importar mesa</button><button id="pNew">Empezar de cero</button></div>
+<input type="file" id="pFile" accept=".zip,application/zip,application/x-zip-compressed" hidden><small style="display:block;margin-top:8px">Todo se guarda solo en este equipo. «Compartir mesa» crea un archivo con los diseños y sus medidas; quien lo reciba toca «Importar mesa» y puede editarla.</small></details>
 </aside>
 
 <style>
@@ -132,7 +132,7 @@ progress{width:100%;height:14px;accent-color:var(--hot)}
 .h{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.h>img{width:84px;border-radius:4px;border:1px solid var(--line);background:#fff}.h p{margin:4px 0;font-size:15px;overflow-wrap:anywhere}.h input{font-weight:600}
 </style>
 <dialog id="dH"><div class="dl"><h2>Mesas anteriores</h2>
-<div class="row"><button class="hot" id="hKeep">Guardar la mesa actual</button><button id="hNo">Cerrar</button></div>
+<div class="row"><button class="hot" id="hKeep">Guardar la mesa actual</button><button id="hImp">Importar mesa</button><button id="hNo">Cerrar</button></div>
 <input type="text" id="hQ" placeholder="Buscar por nombre o diseño" aria-label="Buscar en el historial"><div id="hL"></div>
 <small id="hI"></small></div></dialog>
 <dialog id="dC"><div class="dl"><h2 id="cT"></h2><div class="end"><button id="cNo">Cancelar</button><button class="hot" id="cYes"></button></div></div></dialog>
@@ -273,7 +273,7 @@ async function openDb(){try{const r=indexedDB.open('mesa-dtf',1);r.onupgradeneed
 let sT;const stored=new Set();let hist=[];
 const used=W=>{const l=new Set();for(const d of W.designs){l.add(d.src);const o=srcs.get(d.src)?.orig;if(o)l.add(o)}return[...l]};
 async function putSrcs(ids){for(const id of ids)if(!stored.has(id)&&srcs.has(id)){const{blob,name,orig,crop,man,old}=srcs.get(id);await req(store('readwrite').put({blob,name,orig,crop,man,old},'s'+id));stored.add(id)}}
-const full=e=>{console.warn(e);toast(e?.name==='QuotaExceededError'?'Este navegador se quedó sin espacio. Descarga copias y elimina mesas viejas del historial.':'No se pudo guardar en este navegador. Usa «Guardar trabajo».')};
+const full=e=>{console.warn(e);toast(e?.name==='QuotaExceededError'?'Este navegador se quedó sin espacio. Comparte copias y elimina mesas viejas del historial.':'No se pudo guardar en este navegador. Usa «Compartir mesa».')};
 function save(){clearTimeout(sT);sT=setTimeout(async()=>{if(!db)return;try{await putSrcs(used(S));await req(store('readwrite').put({S,bg},'state'));
   const keys=await req(store('readonly').getAllKeys()),live=new Set([...used(S),...hist.flatMap(h=>h.srcs)]);for(const k of keys)if(k[0]==='s'&&k!=='state'&&!live.has(k.slice(1))){stored.delete(k.slice(1));await req(store('readwrite').delete(k))}}catch(e){full(e)}},400)}
 
@@ -286,17 +286,20 @@ async function keep(name){if(!db||!S.designs.length)return false;try{const W=bar
   await req(store('readwrite').put(h,'h'+h.id));hist.sort((a,b)=>b.t-a.t);return true}catch(e){hist=hist.filter(h=>stored.has(h.srcs[0]));full(e);return false}}
 async function readHist(){for(const k of await req(store('readonly').getAllKeys()))if(k[0]==='h')hist.push(await req(store('readonly').get(k)));hist.sort((a,b)=>b.t-a.t)}
 function drawHist(){const q=$('hQ').value.trim().toLowerCase(),l=hist.filter(h=>!q||[h.name,...h.S.designs.map(d=>d.name)].join(' ').toLowerCase().includes(q));$('hKeep').disabled=!S.designs.length||!db;$('hQ').hidden=hist.length<4;
-  $('hL').innerHTML=l.map(h=>`<div class="h" data-h="${esc(h.id)}"><img alt="" src="${h.pic}"><div><input type="text" id="hn-${esc(h.id)}" aria-label="Nombre" value="${esc(h.name)}"><p>${esc(new Date(h.t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}))} · ${h.n} ${h.n===1?'mesa':'mesas'} · ${h.S.items.length} ${h.S.items.length===1?'pieza':'piezas'}</p><p><small>${esc(h.S.designs.map(d=>`${d.name} ×${d.qty}`).join(', '))}</small></p><div class="row"><button data-a="open">Abrir</button><button data-a="zip">Descargar copia</button><button data-a="del">Eliminar</button></div></div></div>`).join('')||`<p>${hist.length?'Ninguna mesa coincide con la búsqueda.':'Aún no hay mesas guardadas. Cada vez que exportes, la mesa quedará aquí con sus imágenes.'}</p>`;
-  $('hI').textContent=db?'El historial vive solo en este navegador y se pierde si borras sus datos. Descarga una copia de lo importante.':'Este navegador no permite guardar historial. Usa «Guardar trabajo».';
+  $('hL').innerHTML=l.map(h=>`<div class="h" data-h="${esc(h.id)}"><img alt="" src="${h.pic}"><div><input type="text" id="hn-${esc(h.id)}" aria-label="Nombre" value="${esc(h.name)}"><p>${esc(new Date(h.t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}))} · ${h.n} ${h.n===1?'mesa':'mesas'} · ${h.S.items.length} ${h.S.items.length===1?'pieza':'piezas'}</p><p><small>${esc(h.S.designs.map(d=>`${d.name} ×${d.qty}`).join(', '))}</small></p><div class="row"><button data-a="open">Abrir</button><button data-a="zip">Compartir</button><button data-a="del">Eliminar</button></div></div></div>`).join('')||`<p>${hist.length?'Ninguna mesa coincide con la búsqueda.':'Aún no hay mesas guardadas. Cada vez que exportes, la mesa quedará aquí con sus imágenes.'}</p>`;
+  $('hI').textContent=db?'El historial vive solo en este navegador y se pierde si borras sus datos. Usa «Compartir» para guardar una copia de lo importante.':'Este navegador no permite guardar historial. Usa «Compartir mesa».';
   navigator.storage?.estimate?.().then(e=>{if(db&&e.usage)$('hI').textContent+=` Espacio usado: ${mb(e.usage)}.`}).catch(()=>{})}
 $('bHist').onclick=()=>{$('hQ').value='';drawHist();$('dH').showModal()};$('hNo').onclick=()=>$('dH').close();$('hQ').oninput=drawHist;
 $('hKeep').onclick=async()=>{if(packing)return toast('Espera a que termine de acomodar');if(await keep()){drawHist();toast('Mesa guardada en el historial')}};
 $('hL').onchange=async e=>{const h=hist.find(h=>h.id===e.target.closest('[data-h]')?.dataset.h);if(!h)return;h.name=e.target.value.trim()||'Mesa de trabajo';try{await req(store('readwrite').put(h,'h'+h.id))}catch(e){full(e)}};
 $('hL').onclick=async e=>{const a=e.target.dataset.a,h=hist.find(h=>h.id===e.target.closest('[data-h]')?.dataset.h);if(!a||!h)return;const get=i=>req(store('readonly').get('s'+i));
   if(a==='del'){if(!await ask(`¿Eliminar «${h.name}» del historial?`,'Eliminar'))return;try{await req(store('readwrite').delete('h'+h.id));hist=hist.filter(q=>q!==h);save();drawHist()}catch(e){full(e)}}
-  if(a==='zip')try{const rec={};for(const i of h.srcs)rec[i]=await get(i);await saveFile(clean(h.name)+'.zip',await workZip(h.S,rec))}catch(e){full(e)}
+  if(a==='zip')try{const rec={};for(const i of h.srcs)rec[i]=await get(i);await shareWork(h.name,await workZip(h.S,rec,h.name))}catch(e){full(e)}
   if(a==='open'){if(packing)return toast('Espera a que termine de acomodar');if(S.designs.length&&!await keep())if(!await ask('No pude guardar la mesa actual. ¿Abrir de todos modos?','Abrir'))return;try{toast('Abriendo…');tok++;packing=false;nofit=[];await load(JSON.parse(JSON.stringify(h.S)),get);for(const i of h.srcs)stored.add(i);past=[];next=[];$('dH').close();save();render();toast(`Abrí «${h.name}»`)}catch(e){console.warn(e);toast('No pude abrir esa mesa')}}};
-async function workZip(W,rec){const meta={},f=[];for(const i in rec){const s=rec[i];meta[i]={name:s.name,orig:s.orig,crop:s.crop,man:s.man,old:s.old};f.push([i+'.img',s.blob])}return zip([['trabajo.json',new Blob([JSON.stringify({v:1,S:W,meta})])],...f])}
+async function shareWork(name,b){const fn=clean(name)+' - mesa DTF.zip';
+  if(!window.claude?.use&&matchMedia('(pointer:coarse)').matches)try{const f=new File([b],fn,{type:'application/zip'});if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==='AbortError')return}
+  await saveFile(fn,b);if(!window.claude?.use)toast('Archivo descargado. Envíalo por WhatsApp como documento; la otra persona lo abre con «Importar mesa».')}
+async function workZip(W,rec,title){const meta={},f=[];for(const i in rec){const s=rec[i];meta[i]={name:s.name,orig:s.orig,crop:s.crop,man:s.man,old:s.old};f.push([i+'.img',s.blob])}return zip([['trabajo.json',new Blob([JSON.stringify({v:1,name:title,S:W,meta})])],...f])}
 
 const opt=r=>r.crop?{crop:r.crop,man:r.man,old:r.old}:{old:true};
 async function load(state,get){const map={},one=async id=>{if(srcs.has(id))return id;const r=await get(id);if(!r)return null;if(r.orig)await one(r.orig);return analyze(r.blob,r.name,r.orig,{...opt(r),id})};
@@ -352,7 +355,7 @@ new ResizeObserver(()=>{if(board._o)drawBoard()}).observe(view);
 
 /* ---------- pedir medida ---------- */
 let queue=[],Ed=null;
-async function addFiles(fs){for(const f of fs)if(/^image\/(png|jpeg|webp)$/.test(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name))queue.push(f);else toast(`«${f.name}» no es una imagen PNG, JPG o WebP`);if(!$('dE').open)nextFile()}
+async function addFiles(fs){const z=fs.find(f=>/\.zip$/i.test(f.name));if(z)return importWork(z);for(const f of fs)if(/^image\/(png|jpeg|webp)$/.test(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name))queue.push(f);else toast(`«${f.name}» no es una imagen PNG, JPG o WebP`);if(!$('dE').open)nextFile()}
 async function nextFile(){const f=queue.shift();if(!f)return;const name=f.name.replace(/\.[^.]+$/,'');toast(`Leyendo ${name}…`);try{const src=await analyze(f,name);$('toast').hidden=true;openEdit({src,name})}catch(e){toast(`No pude leer «${name}». ${e.message?.startsWith('La imagen')?e.message:'El archivo está dañado o es muy grande para este equipo.'}`);nextFile()}}
 let lastAx='w',lastV='';
 function openEdit({design:d,src,name}){Ed={d,src:d?d.src:src,name:d?d.name:name};$('eT').textContent=Ed.name;$('eOk').textContent=d?'Guardar cambios':'Agregar';$('eNo').textContent=d?'Cancelar':'Omitir';
@@ -440,7 +443,7 @@ let busy=false;$('xNo').onclick=()=>{if(!busy)$('dX').close()};$('dX').oncancel=
 $('xGo').onclick=async()=>{busy=true;$('xGo').disabled=$('xNo').disabled=true;$('xOut').replaceChildren();$('xP').hidden=false;const files=[],F=$('xF').value,all=$('xS').value==='all'&&sheets()>1,L=all?[...Array(sheets()).keys()]:[cur];
   try{for(const s of L){const l=on(s);if(!l.length)continue;$('xM').textContent=`Preparando mesa ${s+1}…`;$('xB').value=0;const H=$('xT').checked?Math.min(S.sheet.h,Math.max(...l.map(i=>i.y+box(D(i.d),i.r)[1]))+S.sheet.margin):S.sheet.h;
       const b=await({png:mkPng,pdf:mkPdf,tif:mkTif})[F](l,H,300,v=>$('xB').value=v),name=`${clean($('xName').value)}${sheets()>1?'-'+(s+1):''}-${f1(S.sheet.w).replace(/\./g,'')}x${f1(H).replace(/\./g,'')}cm.${F}`.replace(/,/g,'_'),bt=document.createElement('button');bt.className='hot';bt.textContent=`Descargar mesa ${s+1} (${mb(b.size)})`;bt.onclick=()=>saveFile(name,b);$('xOut').append(bt);files.push([name,b])}
-    const kept=await keep($('xName').value.trim());$('xM').textContent='Listo. Al imprimir, pide escala 100 %.'+(kept?' Esta mesa quedó en el historial.':'')}catch(e){console.error(e);$('xM').textContent='Este equipo se quedó sin memoria. Guarda el trabajo y expórtalo desde el PC, o prueba con PDF.'}
+    const kept=await keep($('xName').value.trim());$('xM').textContent='Listo. Al imprimir, pide escala 100 %.'+(kept?' Esta mesa quedó en el historial.':'')}catch(e){console.error(e);$('xM').textContent='Este equipo se quedó sin memoria. Comparte la mesa y expórtala desde el PC, o prueba con PDF.'}
   busy=false;$('xGo').disabled=$('xNo').disabled=false;if(files.length===1)saveFile(...files[0])};
 
 /* ---------- trabajo en .zip ---------- */
@@ -448,8 +451,21 @@ async function zip(files){const parts=[],cd=[];let pos=0,cl=0;for(const[n,b]of f
   const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,pos,true);return new Blob([...parts,...cd,e],{type:'application/zip'})}
 async function unzip(f){const out={};let p=0;while(p+30<=f.size){const v=new DataView(await f.slice(p,p+30).arrayBuffer());if(v.getUint32(0,true)!==0x04034b50)break;if(v.getUint16(8,true))throw 0;const n=v.getUint32(18,true),l=v.getUint16(26,true),x=v.getUint16(28,true);out[await f.slice(p+30,p+30+l).text()]=f.slice(p+30+l+x,p+30+l+x+n);p+=30+l+x+n}return out}
 const ask=(t,y)=>new Promise(r=>{$('cT').textContent=t;$('cYes').textContent=y;const d=$('dC');d.returnValue='';$('cYes').onclick=()=>d.close('y');$('cNo').onclick=()=>d.close('');d.onclose=()=>r(d.returnValue==='y');d.showModal()});
-$('pSave').onclick=async()=>{if(!S.designs.length)return toast('Todavía no hay diseños que guardar');saveFile('trabajo-mesa-dtf.zip',await workZip(bare(),Object.fromEntries(used(S).map(i=>[i,srcs.get(i)]))))};
-$('pOpen').onclick=()=>$('pFile').click();$('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const z=await unzip(f),j=JSON.parse(await z['trabajo.json'].text());if(!j.S?.sheet||!Array.isArray(j.S.designs)||!Array.isArray(j.S.items))throw 0;if(S.designs.length&&!await ask('Se reemplazará lo que tienes en la mesa.','Abrir trabajo'))return;await keep();tok++;packing=false;nofit=[];await load(j.S,async i=>j.meta[i]&&z[i+'.img']&&{...j.meta[i],blob:z[i+'.img']});past=[];next=[];save();render();toast('Trabajo abierto')}catch{toast('Ese archivo no es un trabajo guardado desde aquí')}};
+$('pSave').onclick=async()=>{if(!S.designs.length)return toast('Todavía no hay diseños que guardar');const n=$('xName').value.trim()||'mesa-dtf';shareWork(n,await workZip(bare(),Object.fromEntries(used(S).map(i=>[i,srcs.get(i)])),n))};
+$('pOpen').onclick=()=>$('pFile').click();$('hImp').onclick=()=>$('pFile').click();
+/* un archivo recibido viene de otra persona: se revisa cada valor y todo recibe identificadores nuevos */
+function safeWork(j){const n=(v,a,b)=>{v=+v;if(!(v>=a&&v<=b))throw 0;return v},W=j.S,ids=new Map(),sid=new Map(),meta={},from={};
+  for(const k of Object.keys(j.meta))sid.set(k,uid());const rc=c=>c&&{x:n(c.x,0,1e5)|0,y:n(c.y,0,1e5)|0,w:n(c.w,1,1e5)|0,h:n(c.h,1,1e5)|0};
+  for(const[k,v]of sid){const m=j.meta[k];from[v]=k;meta[v]={name:String(m.name||'Diseño').slice(0,200),orig:sid.get(m.orig)||null,crop:rc(m.crop),man:!!m.man,old:!!m.old}}
+  const sheet={w:n(W.sheet.w,5,200),h:n(W.sheet.h,5,500),gap:n(W.sheet.gap,0,10),margin:n(W.sheet.margin,0,10),mode:W.sheet.mode==='rect'?'rect':'forma'};
+  const designs=W.designs.slice(0,500).map(d=>{const id=uid();ids.set(d.id,id);if(!sid.has(d.src))throw 0;return{id,name:String(d.name||'Diseño').slice(0,200),src:sid.get(d.src),w:n(d.w,.05,500),qty:n(d.qty,1,500)|0,rot:!!d.rot,flip:!!d.flip}});
+  const items=W.items.slice(0,5000).filter(i=>ids.has(i.d)).map(i=>({id:uid(),d:ids.get(i.d),s:n(i.s,0,40)|0,x:n(i.x,0,500),y:n(i.y,0,500),r:n(i.r,0,3)|0,...(i.pin?{pin:true}:{})}));
+  return{S:{sheet,designs,items},meta,from,name:String(j.name||'').slice(0,200)||'Mesa importada'}}
+async function importWork(f){if(packing)return toast('Espera a que termine de acomodar');try{toast('Importando…');const z=await unzip(f),w=safeWork(JSON.parse(await z['trabajo.json'].text()));
+    if(S.designs.length&&!await keep()&&!await ask('No pude guardar la mesa actual. ¿Reemplazarla por la importada?','Importar'))return;
+    tok++;packing=false;nofit=[];await load(w.S,async i=>{const b=z[w.from[i]+'.img'];return b&&{...w.meta[i],blob:b}});past=[];next=[];$('xName').value=clean(w.name);if($('dH').open)$('dH').close();save();render();if(S.designs.some(d=>S.items.filter(i=>i.d===d.id).length!==d.qty))repack();else await keep(w.name);toast('Mesa importada. Ya puedes editarla.')}
+  catch(e){console.warn(e);toast('Ese archivo no es una mesa compartida desde este programa')}}
+$('pFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importWork(f)};
 $('pNew').onclick=async()=>{if(S.designs.length&&!await ask(db?'La mesa actual quedará en el historial y empezarás una vacía.':'¿Quitar todos los diseños y empezar de cero?','Empezar de cero'))return;if(!packing)await keep();change(()=>{const s=S.sheet;S=fresh();S.sheet=s;sel=null;cur=0})};
 
 /* ---------- ejemplos ---------- */
