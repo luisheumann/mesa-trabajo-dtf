@@ -124,7 +124,7 @@ progress{width:100%;height:14px;accent-color:var(--hot)}
 <label><span>Nombre del archivo</span><input type="text" id="xName" value="mesa-dtf"></label>
 <div>Sale en <b>PNG transparente a 300 DPI</b>, a tamaño real.</div>
 <label id="xSL"><span>Qué mesas</span><select id="xS"><option value="cur">Solo la que estoy viendo</option><option value="all">Todas</option></select></label>
-<label class="chk"><input type="checkbox" id="xT">Recortar el largo que sobra abajo</label>
+<label class="chk"><input type="checkbox" id="xT"><span id="xTt" style="margin:0;font-size:16px;color:inherit">Recortar el largo que sobra</span></label>
 <details id="xD"><summary>Usar otro formato</summary><label><span>Formato</span><select id="xF"><option value="png">PNG transparente, 300 DPI</option><option value="pdf">PDF a tamaño real, con los píxeles originales</option><option value="tif">TIFF transparente, 300 DPI</option></select></label></details>
 <div id="xWarn" class="t-bad"></div><div id="xP" hidden><progress id="xB" max="1" value="0"></progress><small id="xM"></small></div><div id="xOut" class="dl" style="padding:0"></div>
 <div class="end"><button id="xNo">Cerrar</button><button class="hot" id="xGo">Exportar PNG</button></div></div></dialog>
@@ -225,7 +225,8 @@ function find(o,M,key){const mg=S.sheet.margin,a=Math.ceil(mg/C-1e-6),xm=Math.fl
   let[y,x]=o.hint[key]||[a,a];for(;y<=ym;y++,x=a)for(;x<=xm;x++)if(!hit(o,M,x,y)){o.hint[key]=[y,x];return[x,y]}o.hint[key]=[ym+1,a];return null}
 const rots=(d,pol)=>!d.rot?[d.r0||0]:pol==='h'?[0]:pol==='v'?[1]:S.sheet.mode==='forma'?[0,1,2,3]:[0,1];
 const cell=v=>Math.round(v/C);
-function best(o,d,pol){let b=null;for(const r of rots(d,pol)){const M=mask(d,r),p=find(o,M,d.id+r);if(p){const sc=(p[1]+M.h)*1e4+p[1]*2+p[0]/1e3+r/1e6;if(!b||sc<b.sc)b={sc,r,M,x:p[0],y:p[1]}}}return b}
+/* crit 'y': primero lo más arriba posible (llena el ancho), y a igual altura la pieza más grande */
+function best(o,d,pol,crit){let b=null;for(const r of rots(d,pol)){const M=mask(d,r),p=find(o,M,d.id+r);if(p){const sc=crit?(crit==='y'?p[1]:p[1]+M.h)*1e6-M.w*M.h+p[0]/1e3+r/1e6:(p[1]+M.h)*1e4+p[1]*2+p[0]/1e3+r/1e6;if(!b||sc<b.sc)b={sc,r,M,x:p[0],y:p[1]}}}return b}
 let tok=0;
 async function repack(){const my=++tok;packing=true;stat();await tick();if(my!==tok)return;
   for(const i of S.items)if(i.pin){const d=D(i.d),[w,h]=box(d,i.r);if(i.x+w>S.sheet.w+1e-6||i.y+h>S.sheet.h+1e-6)i.pin=false}
@@ -234,14 +235,26 @@ async function repack(){const my=++tok;packing=true;stat();await tick();if(my!==
   const A=(d)=>d.w*hOf(d),mx=d=>Math.max(d.w,hOf(d)),ord=f=>[...need].sort((a,b)=>f(b)-f(a)||(a.id<b.id?-1:1));
   const tries=[[A,''],[mx,''],[A,'h'],[A,'v'],[hOf,''],[d=>Math.min(d.w,hOf(d)),''],[d=>d.w,'h'],[hOf,'v']];
   let win=null,t0=performance.now(),ty=t0;const base=[];for(const p of pins)(base[p.s]??=[]).push(p);
-  for(const[f,pol]of tries){if(win&&performance.now()-t0>1800)break;const sh=[],out=[],bad=new Set();
-    const open=s=>{const o=grid();for(const p of base[s]||[])put(o,mask(D(p.d),p.r),cell(p.x),cell(p.y));return sh[s]={o,end:Math.max(0,...(base[s]||[]).map(p=>p.y+box(D(p.d),p.r)[1]))}};
+  // prueba un orden (seq) o, si es null, llena fila por fila eligiendo la pieza que mejor entra
+  const run=async(seq,pol,crit)=>{const sh=[],out=[],bad=new Set(),open=s=>{const o=grid();for(const p of base[s]||[])put(o,mask(D(p.d),p.r),cell(p.x),cell(p.y));return sh[s]={o,end:Math.max(0,...(base[s]||[]).map(p=>p.y+box(D(p.d),p.r)[1]))}};
+    let low=0;const set=(q,s,d,b)=>{put(q.o,b.M,b.x,b.y);q.end=Math.max(q.end,b.y*C+b.M.bh);low+=(b.y*C+b.M.bh)*b.M.n;out.push({id:uid(),d:d.id,s,x:b.x*C,y:b.y*C,r:b.r})};
+    const rest=async()=>{if(performance.now()-ty>40){await tick();ty=performance.now()}return my===tok};
     for(let s=0;s<base.length;s++)open(s);
-    for(const d of ord(f)){if(bad.has(d.id))continue;let ok=null;
-      for(let s=0;s<40&&!ok;s++){const empty=!sh[s]&&!base[s];const q=sh[s]||open(s);let b=best(q.o,d,pol);if(!b&&pol)b=best(q.o,d,'');if(b){put(q.o,b.M,b.x,b.y);q.end=Math.max(q.end,b.y*C+b.M.bh);out.push({id:uid(),d:d.id,s,x:b.x*C,y:b.y*C,r:b.r});ok=1}else if(empty){sh.pop();break}}
-      if(!ok)bad.add(d.id);
-      if(performance.now()-ty>40){await tick();ty=performance.now();if(my!==tok)return}}
-    const sc=bad.size*1e6+sh.length*1e4+(sh.at(-1)?.end||0)*10+sh.reduce((a,q)=>a+q.end,0)/100;if(!win||sc<win.sc)win={sc,out,bad}}
+    if(seq)for(const d of seq){if(bad.has(d.id))continue;let ok=null;
+      for(let s=0;s<40&&!ok;s++){const empty=!sh[s]&&!base[s];const q=sh[s]||open(s);let b=best(q.o,d,pol,crit);if(!b&&pol)b=best(q.o,d,'',crit);if(b){set(q,s,d,b);ok=1}else if(empty){sh.pop();break}}
+      if(!ok)bad.add(d.id);if(!await rest())return}
+    else{const left=new Map();for(const d of need)left.set(d,(left.get(d)||0)+1);
+      for(let s=0;s<40&&left.size;s++){const empty=!sh[s],q=sh[s]||open(s);let any=false;
+        for(;;){let w=null;for(const d of left.keys()){const b=best(q.o,d,'',crit);if(b&&(!w||b.sc<w.b.sc))w={d,b}}if(!w)break;any=true;set(q,s,w.d,w.b);left.get(w.d)>1?left.set(w.d,left.get(w.d)-1):left.delete(w.d);if(!await rest())return}
+        if(empty&&!any){sh.pop();break}}
+      for(const d of left.keys())bad.add(d.id)}
+    // gana quien usa menos mesas, luego menos largo, y a igual largo quien deja todo más arriba
+    const sc=bad.size*1e7+sh.length*1e5+(sh.at(-1)?.end||0)*100+low*C*C/(S.sheet.w*S.sheet.h);if(!win||sc<win.sc-1e-9)win={sc,out,bad,seq:seq||out.map(i=>D(i.d)),pol:seq?pol:'',crit}};
+  const plan=[[null,'','y'],[null,'','h'],[ord(A),''],[ord(A),'','y'],[ord(mx),''],[ord(A),'h'],[ord(A),'v'],[ord(hOf),''],[ord(d=>Math.min(d.w,hOf(d))),''],[ord(d=>d.w),'h'],[ord(hOf),'v']];
+  if(need.length)for(const v of plan){if(win&&performance.now()-t0>1800)break;await run(...v);if(my!==tok)return}
+  // con el tiempo que sobra, intercambia piezas buscando usar menos largo
+  let seed=7;const rnd=n=>(seed=(seed*48271)%2147483647)%n;
+  if(new Set(need).size>1||need.length>1)for(let k=0;k<400&&performance.now()-t0<1500;k++){const q=[...win.seq];for(let j=0;j<1+k%3;j++){const x=rnd(q.length),y=rnd(q.length);[q[x],q[y]]=[q[y],q[x]]}for(const d of need)if(!q.includes(d))q.push(d);await run(q,win.pol,win.crit);if(my!==tok)return}
   if(my!==tok)return;S.items=[...pins,...(win?.out||[])];nofit=[...(win?.bad||[])];packing=false;const n=sheets();if(cur>=n)cur=n-1;if(!S.items.some(i=>i.id===sel))sel=null;save();render()}
 const sheets=()=>Math.max(1,...S.items.map(i=>i.s+1));
 const on=s=>S.items.filter(i=>i.s===s);
@@ -422,7 +435,7 @@ async function saveFile(filename,data){if(window.claude?.use){const d=await dl;i
 const mb=n=>n<1e6?`${Math.max(1,Math.round(n/1e3))} KB`:`${f1(n/1e6)} MB`,clean=s=>s.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'mesa-dtf';
 const goText=()=>$('xGo').textContent='Exportar '+{png:'PNG',pdf:'PDF',tif:'TIFF'}[$('xF').value];$('xF').onchange=goText;
 $('bExport').onclick=()=>{if(packing)return toast('Espera a que termine de acomodar');$('xF').value='png';$('xD').open=false;goText();$('xOut').replaceChildren();$('xP').hidden=true;$('xSL').hidden=sheets()<2;
-  const low=S.designs.filter(d=>dpiOf(srcs.get(d.src),d.w)<100).map(d=>d.name),w=[];if(S.items.some(i=>i.bad))w.push('Hay piezas encimadas o más juntas que la separación.');if(low.length)w.push(`Se verán pixeladas: ${low.join(', ')}.`);if(nofit.length)w.push('Hay diseños que no caben y no saldrán en el archivo.');$('xWarn').textContent=w.join(' ');$('dX').showModal()};
+  const e=Math.max(0,...on(cur).map(i=>i.y+box(D(i.d),i.r)[1]));$('xTt').textContent=`Recortar el largo que sobra (usas ${f1(e)} de ${f1(S.sheet.h)} cm)`;const low=S.designs.filter(d=>dpiOf(srcs.get(d.src),d.w)<100).map(d=>d.name),w=[];if(S.items.some(i=>i.bad))w.push('Hay piezas encimadas o más juntas que la separación.');if(low.length)w.push(`Se verán pixeladas: ${low.join(', ')}.`);if(nofit.length)w.push('Hay diseños que no caben y no saldrán en el archivo.');$('xWarn').textContent=w.join(' ');$('dX').showModal()};
 let busy=false;$('xNo').onclick=()=>{if(!busy)$('dX').close()};$('dX').oncancel=e=>{if(busy)e.preventDefault()};
 $('xGo').onclick=async()=>{busy=true;$('xGo').disabled=$('xNo').disabled=true;$('xOut').replaceChildren();$('xP').hidden=false;const files=[],F=$('xF').value,all=$('xS').value==='all'&&sheets()>1,L=all?[...Array(sheets()).keys()]:[cur];
   try{for(const s of L){const l=on(s);if(!l.length)continue;$('xM').textContent=`Preparando mesa ${s+1}…`;$('xB').value=0;const H=$('xT').checked?Math.min(S.sheet.h,Math.max(...l.map(i=>i.y+box(D(i.d),i.r)[1]))+S.sheet.margin):S.sheet.h;
